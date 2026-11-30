@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "repository": "chrono-harness/chrono-harness-judge-cost",
+  "requirements": [
+    {
+      "id": "judge-cost/section-9",
+      "title": "9. 成本与执行报告",
+      "requires": [],
+      "text": "## 9. 成本与执行报告\n\n报告必须包含 `schema_version, status, base, candidate, candidate_tree, context_digest,``registry_digest, executables, tools, environment, effective_inputs, parity, delta, impact, judges, tests, findings, costs`。\n报告中的 `environment`、`tools` 和 `effective_inputs` 是本轮生产者观察的事实引用，不是跟踪 policy 的补本。完整原始 JSON、绝对路径、安装清单和 `cargo metadata` 输出只能由生产者写入 `state` 或在线 artifact；报告仅保留必要摘要、来源、owner、消费者和保留／释放状态。CI artifact 过期或本地 state 被清理后，消费者必须报告证据不足，不能从仓库里的旧 JSON 补造当前事实。\n\n\nexecutables 为 `{path, sha256, version}` 列表；tools 另记录实际解析路径和工具版本。effective_inputs 记录两端完整有效输入的 ID、实际值摘要及来源证据；摘要存在本身不证明相等或完整。parity 为 `{status: \"unestablished\", compared_report: null}`；当前不生成成对比较状态。性能测量差异分别报告，不用状态声明替代实际观察。\n\njudges/tests 记录每项的 selected/executed/blocked/retired 状态、退出码和证据摘要。这里 selected 是执行计划状态，完整结果不能停留在 selected 就返回 pass。\n\ncosts 报告每个变更文件、影响项目、选择测试及旧删除节点的成本引用和来源。四维向量分别为 CPU 时间、墙钟时间、峰值内存、IO 字节；不折算成虚构统一分数或罚税。展示 declared_before、declared_after、affected_tests、retired_tests 和 unknown 列表。不同资源的峰值不能直接相加；并行 wall 时间也不能当串行总和。可按显式串行计划估算总 CPU/IO，任何输入未知则总估计注明不完整，不填 0。\n\n实际测量放在 measured 下，附工具、样本与时间；不能把构建耗时冒充测试耗时。当前所有成本 unknown 是诚实的初始登记；cost 判官报告 warning，不能捏造基准数据。现役有界成本输出见 [docs/costs.md](docs/costs.md)。\n\n首增量的 `scope: \"configured-judges\"` 草稿也必须提供上述全部顶层字段。尚无生产者结果的tools/effective_inputs/impact/tests/costs 写 `null`，扩展字段 `unresolved` 按报告 JSON pointer给出原因；不能用空列表、零成本或配置声明冒充已观察结果。`sources` 按目标 JSON pointer列出原始响应在同一报告中的 JSON pointer。\n\n验证通过的响应若提供同名 outputs，原值转入对应字段；多份值相同可共用，冲突或生产者给 null 则保持 unresolved，原响应完整保留。这只传递结果，不由 runner 判断专门政策、输入及其依赖的完整性或具名产物的语义完整性。findings 汇集所有验证通过的响应，逐条绑定来源；部分响应缺失时列明不完整原因，无有效响应时写 null。\n\nexecutables 仍是 `{path, sha256, version}` 列表：runner 使用自身执行物和编译版本，判官使用实际 process 观察的路径/摘要；未观察的判官版本为 null 并给原因。每个 judge 的 binding 仅是配置元数据，executable_index 才指向已有进程观察，不把 blocked 或未获进程观察的绑定填成执行事实。\n\n草稿 status/退出码只聚合配置判官与传输状态，parity 保持 unestablished；即使 scoped pass，这些未知项仍不是完整治理成功。完整报告、专门生产者及完整输入证据的义务不因此减免。\n\n",
+      "origin": [
+        862,
+        883
+      ]
+    },
+    {
+      "id": "judge-cost/section-9-1",
+      "title": "9.1 暴露登记与执行中的资源问题",
+      "requires": [],
+      "text": "### 9.1 暴露登记与执行中的资源问题\n\n证据的固定发布地址可以由宿主显式选择保存原件引用，不重复保存完整正文。scoped v3 的 `policy.report_publication = \"retained-reference/v2\"` 只适用于已准备输入的短 check；固定地址保存 `chrono-check-reference/v1` 的原件路径和 SHA-256，完整报告先独立保留，控制台指向完整原件。省略政策仍写内联报告；已退役的 `retained-reference/v1`、未知值、null 及旧 profile 采用须在业务派发前拒绝。\n\n汇总核固定引用摘要，再按登记上传映射核原件摘要、原始留存路径、实际字节上限及既有全部报告义务；缺失、损坏、越界、链接或引用链不得通过。不删除历史原件，不改变业务失败，不新增 job 或重执行业务。宿主采用前须配套升级生产者及实际消费者；该机制只消除 check 报告固定地址与原件的正文重复，不宣称其它证据已去重。\n\n引用的原件为 `chrono-check-report/v2`。判官 stdout／stderr 各按原始字节独立保留，以路径和 SHA-256 引用；进程身份、退出码、失败、请求与报告身份保留。报告不再另存 stdout／stderr 文本、数字字节数组或独立 response；消费者核原字节后在内存重建进程视图，并从原 stdout 解码唯一 response。\n\n汇总继续执行既有协议、进程、执行物、计划、回执和判词校验；不能因存储投影而改变原业务失败。`report_bytes` 对每份原件累计约束元数据＋stdout＋stderr，固定引用另受相同上限约束。引用及全部原件须经过同一已登记上传映射；缺失、损坏、未登记、越界、链接、重复内联视图或超出累计上限均失败。本地与原生消费者须配套升级。不宣称业务回执内部或其它采集证据已去重。\n\n按登记执行成功不证明登记必要、消费真实或资源合理。宿主须把库源码依赖与运行所需发布资产分开登记；前置构建／下载与显式消费合同不符时报错，缺少消费说明时给出具名单元和未验证依赖，不把未知当作已合理。声明只能证明一致性；必要性须由真实消费者和适用的隔离／反例验证支持，不自动猜测或删改依赖。\n\n发现冗余、漏检或误判后，先把实际问题写成能推翻旧行为的回归场景，再修原生产者。回归约束消费语义、完整原测试和登记投影的对应，不把当下的单元数量或全量前置固化为永远正确。独立单元的库调用测试应能在未提供发布二进制时完整执行；实际 CLI 消费仍须取得其明确选择的产物。\n\n成本排查直接使用原生 CI 步骤、日志及线上 API，按当前问题区分测试、编译／bootstrap、缓存准备／传输、证据上传／汇总及排队，并说明测量口径与未覆盖范围。步骤时长之和不是并行墙钟时长或计费分钟；未知峰值／字节不得填零。昂贵或重复工作必须能回到具体调用、输入、消费者和必要性说明。是否需要某项工作由 AI 根据这些证据修登记，不引入人工确认门。\n\n现役发布配方 v5 的可选 `verification_consumers` 以验证单元 ID 登记 `{need, release_assets}`；预检核资产引用唯一且其生产者恰为该单元 `needs`。报告区分 `declared` 与 `unverified`，有发布前置却无说明时输出 `W_RELEASE_CONSUMPTION_UNVERIFIED`。它不证明消费说明真实或依赖最小；本宿主逐项登记全部验证单元的实际发布资产消费。\n\n不为已有原生运行信息持续生成第二份步骤分类、比较告警或摘要。额外资源投影及其宿主登记、专属测试已经退役；汇总实际用于运行归属、job、artifact 和原报告验证的响应继续由原生产者保留。成本调查本身也须有当前问题、实际使用方和有限保留条件，不能以本节自证常驻观察机制必要。\n\nGitHub 当前 attempt API 视图可能包含沿用结果，新 job ID 不证明重跑；不能把不同 attempt 的行相加后宣称总成本或节省。缺读数、排队、峰值、计费和未测范围保持未知，其余单元消费核验与普遍冗余诊断仍未完成。\n\n",
+      "origin": [
+        884,
+        905
+      ]
+    },
+    {
+      "id": "judge-cost/scenario-031",
+      "title": "成本未知",
+      "requires": [
+        "judge-cost/issue-12"
+      ],
+      "text": "| 全部成本未知 | W_COST_UNKNOWN，unknown 明示，不编造测量 |\n",
+      "origin": [
+        1146,
+        1146
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/12",
+        "https://github.com/chrono-harness/chrono-harness-example/actions/runs/45385225764",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/12#issuecomment-7126442312"
+      ]
+    },
+    {
+      "id": "judge-cost/issue-12",
+      "title": "证明声明成本查找和报告成员选择，保留两端原引用",
+      "requires": [
+        "judge-filemap/issue-19",
+        "judge-cost/section-9",
+        "judge-cost/section-9-1"
+      ],
+      "text": "证明声明成本查找和报告成员选择，保留两端原引用",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/12",
+        "https://github.com/chrono-harness/chrono-harness-main/issues/15#issuecomment-7216802916"
+      ]
+    }
+  ],
+  "deliveries": []
+}

@@ -16,15 +16,28 @@ workflows:
         - 'chrono-harness/chrono-harness-judge-routes@354056a4ab5aba498f03aace6ec82e795ce5afcb'
         - 'chrono-harness/chrono-harness-runner@dc1ae2f6506047dc34bca23a9a5250c68517aadd'
         - 'chrono-harness/chrono-harness-worktree@0253f6cdc6a260112b7eb9bff2ca21bbcbf7f784'
+    '.github/workflows/dependabot-auto-merge.yml': []
     '.github/workflows/issue-roadmap.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/github-script@v9.0.0'
+        - 'chrono-harness/chrono-harness-host-release@8cea129e9105f363eb08642ec98e13e6561afe22'
+    '.github/workflows/release.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'actions/download-artifact@v8.0.2'
+        - 'actions/upload-artifact@v7.0.2'
+        - 'chrono-harness/chrono-harness-host-release@8cea129e9105f363eb08642ec98e13e6561afe22'
+        - 'jdx/mise-action@v5.4.0'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
         commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/download-artifact@v8.0.2':
+        ref: 'v8.0.2'
+        commit: 'sha1-9000827ccba6bdab643e8b6fd33ac0654aef8333'
+        owner_id: 44036562
+        repo_id: 192626254
     'actions/github-script@v9.0.0':
         ref: 'v9.0.0'
         commit: 'sha1-3a2844b7e9c422d3c10d287c895573f7108da1b3'
@@ -50,6 +63,11 @@ dependencies:
         commit: 'sha1-e9b3c998553a2095503a1a9d560fc40eeba578f2'
         owner_id: 359866493
         repo_id: 1467654234
+    'chrono-harness/chrono-harness-host-release@8cea129e9105f363eb08642ec98e13e6561afe22':
+        ref: 'component-actions/stable'
+        commit: 'sha1-8cea129e9105f363eb08642ec98e13e6561afe22'
+        owner_id: 359866493
+        repo_id: 1467658410
     'chrono-harness/chrono-harness-judge-ci@0e601dc5d8ed1ff31f28996eaf3fcfea2c1c46d7':
         ref: 'component-actions/stable'
         commit: 'sha1-0e601dc5d8ed1ff31f28996eaf3fcfea2c1c46d7'
@@ -85,3 +103,8 @@ dependencies:
         commit: 'sha1-0253f6cdc6a260112b7eb9bff2ca21bbcbf7f784'
         owner_id: 359866493
         repo_id: 1467653678
+    'jdx/mise-action@v5.4.0':
+        ref: 'v5.4.0'
+        commit: 'sha1-3277a0f272901982804abc53abd93520db809be4'
+        owner_id: 216188
+        repo_id: 738284564

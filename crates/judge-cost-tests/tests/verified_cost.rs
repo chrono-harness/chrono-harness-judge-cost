@@ -87,6 +87,49 @@ mod measurement_tests {
     }
 
     #[test]
+    fn observed_cost_is_bound_to_the_fact_and_all_retry_sources() {
+        let mut input = retries();
+        let report = observe(input.clone());
+        assert_eq!(report["evidence"]["read@one"], json!({
+            "cost_ms":60, "sources":["receipt/1","receipt/2"]
+        }));
+        input["samples"][0]["fact"] = "availability".into();
+        input["samples"][1]["fact"] = "validity".into();
+        let report = observe(input.clone());
+        assert_eq!(report["remaining_ms"], 20);
+        assert_eq!(report["evidence"]["availability"], json!({
+            "cost_ms":null, "sources":["receipt/1"]
+        }));
+        assert_eq!(report["evidence"]["validity"], json!({
+            "cost_ms":20, "sources":["receipt/2"]
+        }));
+        input["samples"][1]["start_ms"] = 170.into();
+        assert!(observe(input.clone())["evidence"]["validity"]["cost_ms"].is_null());
+        input["samples"][1]["fact"] = " ".into();
+        assert_eq!(observe(input)["reason"], "fact");
+    }
+
+    #[test]
+    fn closed_window_refuses_new_work_and_keeps_actual_overrun() {
+        let mut input = retries();
+        input["budget_ms"] = 60.into();
+        let report = observe(input.clone());
+        assert_eq!(report["remaining_ms"], 0);
+        assert_eq!(report["overrun_ms"], 20);
+        assert_eq!(report["elapsed_ms"], 80);
+        input["budget_ms"] = 50.into();
+        let report = observe(input.clone());
+        assert_eq!(report["status"], "unknown");
+        assert_eq!(report["reason"], "budget exhausted");
+        assert_eq!(report["source"], "receipt/2");
+        assert!(report.get("evidence").is_none());
+        input["budget_ms"] = Value::Null;
+        let report = observe(input);
+        assert!(report["remaining_ms"].is_null());
+        assert!(report["overrun_ms"].is_null());
+    }
+
+    #[test]
     fn one_window_keeps_gaps_and_never_resets_the_budget() {
         let report = observe(retries());
         assert_eq!(report["status"], "comparable");

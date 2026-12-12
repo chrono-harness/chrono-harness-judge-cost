@@ -90,19 +90,28 @@ mod measurement_tests {
     fn observed_cost_is_bound_to_the_fact_and_all_retry_sources() {
         let mut input = retries();
         let report = observe(input.clone());
-        assert_eq!(report["evidence"]["read@one"], json!({
-            "cost_ms":60, "sources":["receipt/1","receipt/2"]
-        }));
+        assert_eq!(
+            report["evidence"]["read@one"],
+            json!({
+                "cost_ms":60, "sources":["receipt/1","receipt/2"]
+            })
+        );
         input["samples"][0]["fact"] = "availability".into();
         input["samples"][1]["fact"] = "validity".into();
         let report = observe(input.clone());
         assert_eq!(report["remaining_ms"], 20);
-        assert_eq!(report["evidence"]["availability"], json!({
-            "cost_ms":null, "sources":["receipt/1"]
-        }));
-        assert_eq!(report["evidence"]["validity"], json!({
-            "cost_ms":20, "sources":["receipt/2"]
-        }));
+        assert_eq!(
+            report["evidence"]["availability"],
+            json!({
+                "cost_ms":null, "sources":["receipt/1"]
+            })
+        );
+        assert_eq!(
+            report["evidence"]["validity"],
+            json!({
+                "cost_ms":20, "sources":["receipt/2"]
+            })
+        );
         input["samples"][1]["start_ms"] = 170.into();
         assert!(observe(input.clone())["evidence"]["validity"]["cost_ms"].is_null());
         input["samples"][1]["fact"] = " ".into();

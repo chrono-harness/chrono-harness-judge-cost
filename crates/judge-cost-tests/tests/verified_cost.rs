@@ -51,11 +51,15 @@ use vstd::vpanic as panic;
 #[cfg(not(verus_keep_ghost))]
 use chrono_judge_cost::model_fields;
 #[cfg(not(verus_keep_ghost))]
-use chrono_judge_cost::report::{direct_window, in_window, read_report_bytes, remaining};
+use chrono_judge_cost::report::{
+    attempt_permitted, direct_window, in_window, measured_cost, read_report_bytes, remaining,
+};
 #[cfg(verus_keep_ghost)]
 use policy::cost_model::model_fields;
 #[cfg(verus_keep_ghost)]
-use policy::report::{direct_window, in_window, read_report_bytes, remaining};
+use policy::report::{
+    attempt_permitted, direct_window, in_window, measured_cost, read_report_bytes, remaining,
+};
 
 #[path = "../../../.chrono-harness/ci/roadmap.rs"]
 mod roadmap;
@@ -223,6 +227,14 @@ fn serial_window_boundaries() {
     expect(remaining(10, 8) == 2);
     expect(remaining(10, 10) == 0);
     expect(remaining(10, u64::MAX) == 0);
+    expect(attempt_permitted(20, 24, 5));
+    expect(!attempt_permitted(20, 25, 5));
+    expect(!attempt_permitted(20, 19, 5));
+    expect(!attempt_permitted(20, 20, 0));
+    expect(attempt_permitted(u64::MAX, u64::MAX, 1));
+    expect(measured_cost(110, 170, true).unwrap() == 60);
+    expect(measured_cost(110, 170, false).is_none());
+    expect(measured_cost(110, 110, true).is_none());
 }
 
 #[cfg(verus_keep_ghost)]

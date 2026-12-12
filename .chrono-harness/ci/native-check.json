@@ -1,0 +1,34 @@
+{
+  "product": "crates/judge-cost/Cargo.toml",
+  "tests": "crates/judge-cost-tests/Cargo.toml",
+  "sources": [
+    "src/verified_cost.rs",
+    "src/lib.rs",
+    "src/report.rs"
+  ],
+  "lines": {
+    "install": 5,
+    "runner": 8,
+    "scratch_owner": 16,
+    "scratch": 17,
+    "format_product": 21,
+    "format_tests": 24,
+    "build": 23,
+    "test": 25,
+    "select": 38,
+    "sources": 40
+  },
+  "temporary": {
+    "root": ".chrono-harness/native-check",
+    "cleanup_line": 42
+  },
+  "consumers": {
+    "required": [
+      "report_command_publishes_the_warning_and_exact_supplied_binding",
+      "report_retains_endpoint_row_pointers_after_sorting_and_model_escaping"
+    ],
+    "failure": "required cost report consumer did not pass",
+    "grep_line": 27,
+    "color_after_manifest": false
+  }
+}

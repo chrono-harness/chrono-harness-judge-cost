@@ -103,6 +103,9 @@
           "archive_sha256": "fec666b93748d58d40318571393046336610c013f49c23d45c6d530f9dc36322",
           "download_action": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
         }
+      },
+      "promotions": {
+        "main": "dev"
       }
     }
   }

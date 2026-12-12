@@ -8,8 +8,8 @@ autotests = false
 [dev-dependencies]
 sha2 = "0.11"
 serde_yaml = { package = "serde_yaml_ng", version = "=0.10.0" }
-verus_builtin_macros = "=0.0.0-2026-04-20-1748"
-vstd = "=0.0.0-2026-04-20-1748"
+verus_builtin_macros = "=0.0.0-2026-12-06-0432"
+vstd = "=0.0.0-2026-12-06-0432"
 chrono-judge-cost = { path = "../judge-cost" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

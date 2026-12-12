@@ -3,9 +3,14 @@
 use std::collections::BTreeSet;
 #[cfg(not(verus_keep_ghost))]
 use verus_builtin_macros::verus;
-use vstd::contrib::exec_spec::ExecSpecEq;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
+#[cfg(verus_keep_ghost)]
+use vstd::std_specs::{
+    btree::{btree_map_inv, btree_set_inv},
+    cmp::OrdSpec,
+    iter::IteratorSpec,
+};
 use vstd::string::StringExecFns;
 
 #[cfg(verus_keep_ghost)]
@@ -72,13 +77,14 @@ fn has_prefix(text: &str, prefix: &str) -> (found: bool)
 {
     let mut chars = text.chars();
     let mut expected = prefix.chars();
+    let ghost mut matched: int = 0;
     loop
         invariant
-            chars@.1 == text@, expected@.1 == prefix@,
-            0 <= chars@.0 <= text@.len(), 0 <= expected@.0 <= prefix@.len(),
-            chars@.0 == expected@.0,
-            forall|i:int| 0 <= i < chars@.0 ==> text@[i] == prefix@[i],
-        decreases prefix@.len() - expected@.0 + 1,
+            0 <= matched <= text@.len(), matched <= prefix@.len(),
+            chars.remaining() == text@.subrange(matched, text@.len() as int),
+            expected.remaining() == prefix@.subrange(matched, prefix@.len() as int),
+            forall|i: int| 0 <= i < matched ==> text@[i] == prefix@[i],
+        decreases prefix@.len() - matched,
     {
         let c = match expected.next() {
             None => {
@@ -90,6 +96,11 @@ fn has_prefix(text: &str, prefix: &str) -> (found: bool)
         match chars.next() {
             Some(seen) if seen == c => {},
             _ => return false,
+        }
+        proof {
+            matched = matched + 1;
+            assert(chars.remaining() =~= text@.subrange(matched, text@.len() as int));
+            assert(expected.remaining() =~= prefix@.subrange(matched, prefix@.len() as int));
         }
     }
 }
@@ -193,28 +204,33 @@ pub open spec fn subject_names(set: Set<String>) -> Set<Seq<char>> {
     set.map(|s: String| s@)
 }
 
-fn add_subject(set: &mut BTreeSet<String>, subject: String)
+proof fn string_order_equality()
     requires vstd::laws_cmp::obeys_cmp::<String>(),
-    ensures subject_names(set@) == subject_names(old(set)@).insert(subject@),
+    ensures forall|a: String, b: String| #[trigger] a.cmp_spec(&b) is Equal <==> a@ == b@,
+{
+    reveal(vstd::laws_cmp::obeys_cmp_ord);
+    reveal(vstd::laws_cmp::obeys_cmp_partial_ord);
+}
+
+fn add_subject(set: &mut BTreeSet<String>, subject: String)
+    requires vstd::laws_cmp::obeys_cmp::<String>(), btree_set_inv(old(set)),
+    ensures btree_set_inv(final(set)),
+        subject_names(final(set)@) == subject_names(old(set)@).insert(subject@),
 {
     let ghost previous = set@;
-    set.insert(subject);
-    assert forall|text: Seq<char>| #[trigger] subject_names(set@).contains(text)
-        <==> subject_names(previous).insert(subject@).contains(text) by {
-        if text == subject@ {
-            assert(set@.contains(subject));
-            assert(exists|s:String| set@.contains(s) && text == s@);
-        } else if subject_names(set@).contains(text) {
-            let s = choose|s:String| set@.contains(s) && text == s@;
-            assert(previous.contains(s));
-            assert(exists|old_key:String| previous.contains(old_key) && text == old_key@);
-        } else if subject_names(previous).contains(text) {
-            let s = choose|s:String| previous.contains(s) && text == s@;
-            assert(set@.contains(s));
-            assert(exists|new_key:String| set@.contains(new_key) && text == new_key@);
+    let inserted = set.insert(subject);
+    proof {
+        string_order_equality();
+        if inserted {
+            vstd::set::Set::lemma_set_map_insert_commute(previous, subject, |s: String| s@);
+        } else {
+            let stored = choose|s: String| #[trigger] previous.contains(s)
+                && subject.cmp_spec(&s) is Equal;
+            assert(stored@ == subject@);
+            assert(subject_names(previous).contains(subject@));
+            assert(subject_names(previous).insert(subject@) =~= subject_names(previous));
         }
     }
-    assert(subject_names(set@) =~= subject_names(previous).insert(subject@));
 }
 
 /// Prefix fold of the actual input rows. The report iterates the ordered set returned here.
@@ -236,12 +252,12 @@ pub open spec fn node_names(rows: Seq<String>, n: nat, reached: bool) -> Set<Seq
 }
 
 fn add_nodes(set: &mut BTreeSet<String>, rows: &[String], reached: bool)
-    requires vstd::laws_cmp::obeys_cmp::<String>(),
-    ensures subject_names(set@) == subject_names(old(set)@).union(node_names(rows@,rows@.len(),reached)),
+    requires vstd::laws_cmp::obeys_cmp::<String>(), btree_set_inv(old(set)),
+    ensures btree_set_inv(final(set)), subject_names(final(set)@) == subject_names(old(set)@).union(node_names(rows@,rows@.len(),reached)),
 {
     let mut i = 0;
     while i < rows.len()
-        invariant i <= rows.len(), vstd::laws_cmp::obeys_cmp::<String>(),
+        invariant i <= rows.len(), vstd::laws_cmp::obeys_cmp::<String>(), btree_set_inv(set),
             subject_names(set@) == subject_names(old(set)@).union(node_names(rows@,i as nat,reached)),
         decreases rows.len() - i,
     {
@@ -266,13 +282,13 @@ pub fn cost_subjects<D: ChangedFile>(schema: &str, delta: &[D], reached: &[Strin
                 .union(node_names(required@,required@.len(),false)),
     },
 {
-    if !<&str>::exec_eq(schema,"chrono-filemap-impact/v6") {
+    if schema != "chrono-filemap-impact/v6" {
         return Err("E_IMPACT: unsupported cost input schema");
     }
     let mut set = BTreeSet::new();
     let mut i = 0;
     while i < delta.len()
-        invariant i <= delta.len(), vstd::laws_cmp::obeys_cmp::<String>(),
+        invariant i <= delta.len(), vstd::laws_cmp::obeys_cmp::<String>(), btree_set_inv(&set),
             subject_names(set@) == changed_names(delta@,i as nat),
         decreases delta.len() - i,
     {
@@ -327,7 +343,7 @@ pub fn first_declaration<D: Declaration>(rows: &[D], key: &str) -> (found: Optio
             forall|j: int| 0 <= j < i ==> (#[trigger] rows@[j]).name() != key@,
         decreases rows.len() - i,
     {
-        if <&str>::exec_eq(rows[i].key(), key) { return Some(i); }
+        if rows[i].key() == key { return Some(i); }
         i += 1;
     }
     None
@@ -355,7 +371,7 @@ pub fn owner_members(rows: &[CostFile], owner: &str) -> (members: Vec<usize>)
             forall|j: int| 0 <= j < members.len() ==> #[trigger] members@[j] < i,
         decreases rows.len() - i,
     {
-        if <&str>::exec_eq(rows[i].owner.as_str(), owner) { members.push(i); }
+        if rows[i].owner.as_str() == owner { members.push(i); }
         i += 1;
     }
     members
@@ -387,6 +403,7 @@ pub fn member_sort_keys<'a>(
     keys
 }
 
+#[verifier::prophetic]
 pub open spec fn resolved_prefix<T, E, F: Fn(usize) -> Result<T, E>>(
     keys: Seq<(&str, usize)>, resolve: F, values: Seq<T>,
 ) -> bool {
@@ -394,6 +411,7 @@ pub open spec fn resolved_prefix<T, E, F: Fn(usize) -> Result<T, E>>(
         resolve.ensures((keys[j].1,), Ok(#[trigger] values[j]))
 }
 
+#[verifier::prophetic]
 pub open spec fn first_failure<T, E, F: Fn(usize) -> Result<T, E>>(
     keys: Seq<(&str, usize)>, resolve: F, error: E,
 ) -> bool {
@@ -627,9 +645,9 @@ pub fn record_subject_presence(
         Err(error) => !before && !after
             && error.message@ == "E_COST_REFERENCE: no declaration at either endpoint for "@
             && error.subject@ == subject@
-            && removed@ == old(removed)@,
+            && final(removed)@ == old(removed)@,
         Ok(()) => (before || after)
-            && removed@ == if before && !after { old(removed)@.push(subject) } else { old(removed)@ },
+            && final(removed)@ == if before && !after { old(removed)@.push(subject) } else { old(removed)@ },
     },
 {
     if !before && !after {
@@ -648,7 +666,7 @@ pub fn presence_message(error: PresenceError) -> (message: String)
 pub fn direct_report(name: Option<&str>, count: usize) -> (chosen: bool)
     ensures chosen == (count == 1 && (name matches Some(s) && s@ == "report-v1"@)),
 {
-    count == 1 && match name { Some(s) => <&str>::exec_eq(s, "report-v1"), None => false }
+    count == 1 && match name { Some(s) => s == "report-v1", None => false }
 }
 pub enum Arg<'a, P> { Text(&'a str), Path(&'a P) }
 pub struct Invocation<'a,P,A> {
@@ -1010,12 +1028,14 @@ pub fn escaped_model_token(key:&str)->(out:Vec<char>)
     ensures out@==pointer_suffix(key@,key@.len() as int),
 {
     let mut output:Vec<char>=Vec::new();let mut chars=key.chars();
+    let ghost mut index: int = 0;
     loop
-        invariant chars@.1==key@,0<=chars@.0<=key@.len(),output@==pointer_suffix(key@,chars@.0),
+        invariant 0 <= index <= key@.len(), chars.remaining() == key@.subrange(index,key@.len() as int),
+            output@==pointer_suffix(key@,index),
         ensures output@==pointer_suffix(key@,key@.len() as int),
-        decreases key@.len()-chars@.0,
+        decreases key@.len()-index,
     {
-        let ghost previous=chars@.0;
+        let ghost previous=index;
         match chars.next(){
             None=>break,
             Some(c)=>{
@@ -1023,6 +1043,10 @@ pub fn escaped_model_token(key:&str)->(out:Vec<char>)
                 if let Some(first)=token[0] {output.push(first);}
                 if let Some(extra)=token[1] {output.push(extra);}
                 assert(key@[previous]==c);
+                proof {
+                    index = previous + 1;
+                    assert(chars.remaining() =~= key@.subrange(index,key@.len() as int));
+                }
             }
         }
     }
@@ -1033,15 +1057,41 @@ pub struct Entries<V,U> {
     pub before:std::collections::BTreeMap<String,Option<V>>,pub after:std::collections::BTreeMap<String,Option<V>>,
     pub unknown:Vec<U>,pub removed:Vec<String>,
 }
+#[verifier::prophetic]
 pub open spec fn visited<V,U,E,F:Fn(&String)->Result<SubjectRow<V,U>,E>>(keys:Seq<String>,n:int,visit:F,rows:Seq<SubjectRow<V,U>>)->bool {
     &&& rows.len()==n
     &&& forall|i:int| 0<=i<n ==> visit.ensures((&keys[i],),Ok::<SubjectRow<V,U>,E>(#[trigger] rows[i]))
+}
+/// Rust updates an existing value while retaining its first equal key.
+pub open spec fn stored_key<V>(previous: Map<String, V>, key: String) -> String {
+    if exists|s: String| #[trigger] previous.contains_key(s) && s@ == key@ {
+        choose|s: String| #[trigger] previous.contains_key(s) && s@ == key@
+    } else { key }
+}
+
+fn insert_entry<V>(map: &mut std::collections::BTreeMap<String, V>, key: String, value: V)
+    requires vstd::laws_cmp::obeys_cmp::<String>(), btree_map_inv(old(map)),
+    ensures btree_map_inv(final(map)),
+        final(map)@ == old(map)@.insert(stored_key(old(map)@, key), value),
+{
+    let ghost previous = map@;
+    let replaced = map.insert(key, value);
+    proof {
+        string_order_equality();
+        if replaced.is_some() {
+            let retained = choose|s: String| #[trigger] previous.contains_key(s)
+                && key.cmp_spec(&s) is Equal && replaced == Some(previous[s])
+                && map@ == previous.insert(s, value);
+            assert(stored_key(previous, key) == retained);
+        }
+    }
 }
 pub open spec fn declared<V,U>(keys:Seq<String>,rows:Seq<SubjectRow<V,U>>,base:bool)->Map<String,Option<V>>
     decreases rows.len(),
 {
     if rows.len()==0 {Map::empty()} else {let end=rows.len()-1;
-        declared(keys,rows.drop_last(),base).insert(keys[end],if base {rows[end].before}else{rows[end].after})}
+        let previous = declared(keys, rows.drop_last(), base);
+        previous.insert(stored_key(previous, keys[end]), if base {rows[end].before} else {rows[end].after})}
 }
 pub open spec fn missing_entries<V,U>(rows:Seq<SubjectRow<V,U>>)->Seq<U>
     decreases rows.len(),
@@ -1069,6 +1119,7 @@ pub fn collect<V,U,E,F,M>(keys:&[String],visit:F,missing:M)->(out:Result<Entries
     let mut unknown=Vec::new();let mut removed=Vec::new();let mut i=0;let ghost mut rows=Seq::empty();
     while i<keys.len()
         invariant i<=keys.len(),visited(keys@,i as int,visit,rows),before@==declared(keys@,rows,true),after@==declared(keys@,rows,false),
+            btree_map_inv(&before), btree_map_inv(&after),
             unknown@==missing_entries(rows),removed@==removed_subjects(keys@,rows),vstd::laws_cmp::obeys_cmp::<String>(),
             forall|s:&String| visit.requires((s,)),forall|e:PresenceError| missing.requires((e,)),
         decreases keys.len()-i,
@@ -1083,7 +1134,9 @@ pub fn collect<V,U,E,F,M>(keys:&[String],visit:F,missing:M)->(out:Result<Entries
                 && why.message@=="E_COST_REFERENCE: no declaration at either endpoint for "@ && #[trigger] missing.ensures((why,),error));
             return Err(error);
         }
-        before.insert(k.clone(),row.before);after.insert(k.clone(),row.after);unknown.append(&mut row.unknown);
+        insert_entry(&mut before, k.clone(), row.before);
+        insert_entry(&mut after, k.clone(), row.after);
+        unknown.append(&mut row.unknown);
         proof {rows=next;} i+=1;
     }
     assert(visited(keys@,keys.len() as int,visit,rows));
@@ -1094,6 +1147,7 @@ pub open spec fn chosen<T>(items:Seq<Option<T>>)->Seq<T>
     decreases items.len(),
 { if items.len()==0 {Seq::empty()} else {let prefix=chosen(items.drop_last());match items.last(){None=>prefix,Some(v)=>prefix.push(v)}} }
 
+#[verifier::prophetic]
 pub open spec fn projected<A,T,F:Fn(&A)->Option<T>>(models:Seq<A>,n:int,emit:F,items:Seq<Option<T>>)->bool {
     items.len()==n && forall|i:int| 0<=i<n ==> emit.ensures((&models[i],),#[trigger] items[i])
 }

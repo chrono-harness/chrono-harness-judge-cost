@@ -92,7 +92,18 @@
     "worktree_origin": {
       "retained_inputs": ".chrono-harness/state/inputs/retained.json",
       "source": "github-branch-publication",
-      "baseline_tool_recipe": ".config/mise/conf.d/chrono-harness.toml"
+      "baseline_tool_recipe": ".config/mise/conf.d/chrono-harness.toml",
+      "baseline_unit_originals": {
+        "cost": {
+          "commit": "9de86920c9a4ca106eca9ba74939262884a0c7ed",
+          "branch": "dev",
+          "run": 48915635631,
+          "attempt": 1,
+          "artifact_id": 16590842192,
+          "archive_sha256": "fec666b93748d58d40318571393046336610c013f49c23d45c6d530f9dc36322",
+          "download_action": "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333"
+        }
+      }
     }
   }
 }

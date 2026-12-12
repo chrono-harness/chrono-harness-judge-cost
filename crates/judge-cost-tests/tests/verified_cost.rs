@@ -4,7 +4,6 @@
 mod policy;
 #[cfg(not(verus_keep_ghost))]
 use verus_builtin_macros::verus;
-use vstd::contrib::exec_spec::ExecSpecEq;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 use vstd::string::StringExecFns;
@@ -37,12 +36,12 @@ fn diagnostic_delivery_preserves_the_business_status() {
 fn check_model_field(key: &'static str) {
     let read = |name: &'static str| -> (absent: bool)
         ensures absent == (name@ == key@),
-    { <&str>::exec_eq(name, key) };
+    { name == key };
     let mask = model_fields(read);
-    expect(mask.0 == <&str>::exec_eq(key, "cpu_ms"));
-    expect(mask.1 == <&str>::exec_eq(key, "wall_ms"));
-    expect(mask.2 == <&str>::exec_eq(key, "peak_rss_bytes"));
-    expect(mask.3 == <&str>::exec_eq(key, "io_bytes"));
+    expect(mask.0 == (key == "cpu_ms"));
+    expect(mask.1 == (key == "wall_ms"));
+    expect(mask.2 == (key == "peak_rss_bytes"));
+    expect(mask.3 == (key == "io_bytes"));
 }
 
 #[cfg_attr(not(verus_keep_ghost), test)]
@@ -68,11 +67,11 @@ fn unknown_reads_basis_and_coordinates_from_the_referenced_model() {
     ) else { expect(false); return; };
     let missing = |observed: &u8, key: &'static str| -> (absent: bool)
         ensures absent == (*observed == 7 && key@ == "wall_ms"@),
-    { *observed == 7 && <&str>::exec_eq(key, "wall_ms") };
+    { *observed == 7 && key == "wall_ms" };
     let field = |observed: &u8, key: &'static str| -> (result: &u8)
         ensures *result == if *observed == 7 && key@ == "basis"@ { 11u8 } else { 19u8 },
     {
-        if *observed == 7 && <&str>::exec_eq(key, "basis") { &basis } else { &unrelated }
+        if *observed == 7 && key == "basis" { &basis } else { &unrelated }
     };
     let unknown = policy::model_unknown(policy::Endpoint::Candidate, "project:p", &cost, missing, field)
         .unwrap();
@@ -330,7 +329,7 @@ fn cost_report_size_includes_the_last_byte() {
 fn expect_name(actual: &str, expected: &str)
     requires actual@ == expected@,
 {
-    let equal = <&str>::exec_eq(actual, expected);
+    let equal = actual == expected;
     expect(equal);
 }
 

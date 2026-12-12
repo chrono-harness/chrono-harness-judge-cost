@@ -13,6 +13,97 @@ impl ChangedFile for ChangedPath {
 }
 
 const FM: &str = ".chrono-harness/FILEMAP.json";
+
+fn observe(input: Value) -> Value {
+    let mut bytes = Vec::new();
+    chrono_judge_cost::report::write_window(&serde_json::to_vec(&input).unwrap()[..], &mut bytes)
+        .unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
+fn retries() -> Value {
+    json!({
+        "workload":"read@one", "start_ms":100, "end_ms":180, "budget_ms":100,
+        "samples":[
+            {"source":"receipt/1", "workload":"read@one", "start_ms":110, "end_ms":130,
+             "error":"timeout", "cpu_ms":5, "io_bytes":7, "peak_rss_bytes":42},
+            {"source":"receipt/2", "workload":"read@one", "start_ms":150, "end_ms":170,
+             "error":null, "cpu_ms":2, "io_bytes":11, "peak_rss_bytes":29}
+        ]
+    })
+}
+
+#[test]
+fn one_window_keeps_gaps_and_never_resets_the_budget() {
+    let report = observe(retries());
+    assert_eq!(report["status"], "comparable");
+    assert_eq!(report["attempts"], 2);
+    assert_eq!(report["elapsed_ms"], 80);
+    assert_eq!(report["remaining_ms"], 20);
+    assert_eq!(report["cpu_ms"], 7);
+    assert_eq!(report["peak_rss_bytes"], 42);
+    assert_eq!(report["io_bytes"], 18);
+    assert_eq!(report["errors"], json!({"timeout": 1}));
+    assert_eq!(report["samples"], retries()["samples"]);
+    let mut input = retries();
+    input["budget_ms"] = 70.into();
+    input["samples"][1]["error"] = "timeout".into();
+    input["samples"][0]["io_bytes"] = Value::Null;
+    input["samples"][1]["peak_rss_bytes"] = Value::Null;
+    let report = observe(input);
+    assert_eq!(report["errors"], json!({"timeout": 2}));
+    assert_eq!(report["remaining_ms"], 0);
+    assert!(report["io_bytes"].is_null());
+    assert!(report["peak_rss_bytes"].is_null());
+    assert_eq!(report["cpu_ms"], 7);
+}
+
+#[test]
+fn host_job_durations_do_not_make_different_revisions_comparable() {
+    // GitHub job timestamps are second-precision UTC projected to Unix milliseconds.
+    let jobs: Value = serde_json::from_str(include_str!("fixtures/host-window.json")).unwrap();
+    for (job, elapsed) in [(&jobs[0], 33_000), (&jobs[1], 37_000)] {
+        let report = observe(json!({
+            "workload":job["workload"], "start_ms":job["start_ms"], "end_ms":job["end_ms"],
+            "samples":[job]
+        }));
+        assert_eq!(report["elapsed_ms"], elapsed);
+        assert_eq!(report["attempts"], 1);
+        assert!(report["remaining_ms"].is_null());
+        assert!(report["cpu_ms"].is_null());
+        assert_eq!(report["samples"][0]["source"], job["source"]);
+    }
+    let report = observe(json!({
+        "workload":jobs[0]["workload"], "start_ms":jobs[0]["start_ms"], "end_ms":jobs[1]["end_ms"],
+        "samples":jobs
+    }));
+    assert_eq!(report["status"], "unknown");
+    assert_eq!(report["reason"], "workload");
+    assert_eq!(report["sample_index"], 1);
+}
+
+#[test]
+fn incompatible_attempts_never_yield_a_partial_total() {
+    for (field, value, reason) in [
+        ("source", json!("receipt/1"), "source"),
+        ("workload", json!("read@two"), "workload"),
+        ("start_ms", json!(129), "interval"),
+        ("end_ms", json!(181), "interval"),
+        ("cpu_ms", json!(u64::MAX), "overflow"),
+    ] {
+        let mut input = retries();
+        input["samples"][1][field] = value;
+        let report = observe(input);
+        assert_eq!(report["status"], "unknown");
+        assert_eq!(report["sample_index"], 1);
+        assert_eq!(report["reason"], reason);
+        assert!(report.get("remaining_ms").is_none());
+    }
+    let mut input = retries();
+    input["samples"] = json!([]);
+    assert_eq!(observe(input)["status"], "unknown");
+}
+
 fn values() -> Value {
     serde_json::from_str(include_str!("fixtures/filemap-view.json")).unwrap()
 }

@@ -13,16 +13,29 @@ use vstd::vpanic as panic;
 #[cfg(not(verus_keep_ghost))]
 use chrono_judge_cost::model_fields;
 #[cfg(not(verus_keep_ghost))]
-use chrono_judge_cost::report::read_report_bytes;
+use chrono_judge_cost::report::{direct_window, in_window, read_report_bytes, remaining};
 #[cfg(verus_keep_ghost)]
 use policy::cost_model::model_fields;
 #[cfg(verus_keep_ghost)]
-use policy::report::read_report_bytes;
+use policy::report::{direct_window, in_window, read_report_bytes, remaining};
 
 #[path = "../../../.chrono-harness/ci/roadmap.rs"]
 mod roadmap;
 
 verus! {
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn serial_window_boundaries() {
+    expect(direct_window(Some("window-v1"), 1));
+    expect(!direct_window(Some("window-v1"), 2));
+    expect(in_window(11, 11, 20, 20));
+    expect(!in_window(11, 10, 15, 20));
+    expect(!in_window(11, 12, 10, 20));
+    expect(!in_window(11, 12, 21, 20));
+    expect(remaining(10, 8) == 2);
+    expect(remaining(10, 10) == 0);
+    expect(remaining(10, u64::MAX) == 0);
+}
 
 #[cfg(verus_keep_ghost)]
 fn diagnostic_delivery_preserves_the_business_status() {

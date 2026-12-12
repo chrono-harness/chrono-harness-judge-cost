@@ -2,6 +2,31 @@
 
 比较变更前后的声明成本。
 
+## 查询一次操作的实测窗口
+
+维护者判断继续取证还有多少时间时，运行 `chrono-judge-cost window-v1`。标准输入是一份 JSON，最多 64 MiB。对同一操作从第一次开始到最后一次完成只提供一份窗口和一份原始预算。
+
+```json
+{
+  "workload": "read@revision-1",
+  "start_ms": 100,
+  "end_ms": 180,
+  "budget_ms": 100,
+  "samples": [
+    {"workload":"read@revision-1","source":"receipt/1","start_ms":110,"end_ms":130,"error":"timeout","cpu_ms":5},
+    {"workload":"read@revision-1","source":"receipt/2","start_ms":150,"end_ms":170,"error":null,"cpu_ms":2}
+  ]
+}
+```
+
+生产方按固定输入、工具、平台和操作标识工作量，按同一时钟的毫秒时间先后列出所有实际尝试，用唯一原件定位符标识来源。未执行的沿用作业不计入尝试。成功用 `error: null`，失败填写稳定的错误类别。调用方负责原件认证、范围和时间精度，命令只比较提交的观察值。
+
+示例得到 `status=comparable`、`attempts=2`、`errors={"timeout":1}`、`elapsed_ms=80`、`remaining_ms=20` 和 `cpu_ms=7`。墙钟包括等待。每次重试共享原预算，用尽时剩余为零。CPU 毫秒和 IO 字节分别累加，峰值驻留内存字节取最大值。任一尝试未测的坐标返回 null，预算未知时剩余额度也为 null。错误次数只表示本窗口的观测，是否持续和是否继续由使用方决定。
+
+没有样本、来源重复、工作量不同、时间倒置或越界、并行重叠、算术溢出时返回 `status=unknown`、原因和可用的样本位置，不返回局部合计。上述两类报告均输出到 stdout 并退出 0。格式和读写错误退出 2，诊断发往 stderr。Verus 覆盖入口选择、区间关系和剩余预算，原生测试覆盖样本解码和汇总。
+
+## 声明成本
+
 从集成工作树运行 `mise exec -- ./check.sh`，按 Git 变更和本仓 FILEMAP 执行检查。成本报告、测试、工具清单与检查登记的变更会选中正式报告用例和产品、独立预期两个 Verus 根。CI 汇总读取该单元当天保留的真实报告。其余没有证明根的程序文件仍保留未知覆盖。
 
 在任务工作树内运行检查。原始进程输出、汇总、Verus 产物及 Cargo 临时文件随工作树过期，可长期使用的结果应在 24 小时窗口内转存。在主检出运行 `mise exec -- chrono-worktree maintain --host-root . --config .chrono-harness/worktree.json` 可执行一轮工作树维护。独占执行者核对身份、租约与源码保全情况，然后回收符合条件的产物。

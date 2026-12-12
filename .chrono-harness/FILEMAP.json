@@ -842,6 +842,22 @@
       }
     },
     {
+      "path": "crates/judge-cost-tests/tests/fixtures/host-window.json",
+      "owner": "judge-cost-tests",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
       "path": "crates/judge-cost-tests/tests/fixtures/impact-summaries.json",
       "owner": "judge-cost-tests",
       "surface": "test",

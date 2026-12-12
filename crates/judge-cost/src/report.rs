@@ -1,4 +1,4 @@
-//! Input admission and serialization for the declared-cost report.
+//! Bounded inputs for declared costs and observed serial execution windows.
 #[cfg(not(verus_keep_ghost))]
 use verus_builtin_macros::verus;
 #[cfg(verus_keep_ghost)]
@@ -10,6 +10,26 @@ use super::{MAX_REPORT_BYTES, check_report_size};
 use crate::verified_cost::{MAX_REPORT_BYTES, check_report_size};
 
 verus! {
+pub fn direct_window(name: Option<&str>, count: usize) -> (chosen: bool)
+    ensures chosen == (count == 1 && (name matches Some(s) && s@ == "window-v1"@)),
+{
+    count == 1 && match name { Some(s) => s == "window-v1", None => false }
+}
+
+pub fn remaining(budget: u64, elapsed: u64) -> (left: u64)
+    ensures left <= budget,
+        elapsed >= budget ==> left == 0,
+        elapsed < budget ==> left + elapsed == budget,
+{
+    if elapsed >= budget { 0 } else { budget - elapsed }
+}
+
+pub fn in_window(previous_end: u64, start: u64, end: u64, limit: u64) -> (fits: bool)
+    ensures fits == (previous_end <= start && start <= end && end <= limit),
+{
+    previous_end <= start && start <= end && end <= limit
+}
+
 /// Read one extra byte so exactly 64 MiB is distinguishable from truncated input.
 pub fn read_report_bytes<R>(read: R) -> (out: Result<Vec<u8>, String>)
     where R: FnOnce(u64) -> Result<Vec<u8>, String>,
@@ -80,15 +100,20 @@ pub fn write_report_to_fd(input: impl Read, output: impl AsFd) -> Result<(), Str
 }
 
 #[cfg(not(verus_keep_ghost))]
-pub fn write_report(input: impl Read, mut output: impl Write) -> Result<(), String> {
-    let bytes = read_report_bytes(|limit| {
+fn read_bytes(input: impl Read) -> Result<Vec<u8>, String> {
+    read_report_bytes(|limit| {
         let mut bytes = Vec::new();
         input
             .take(limit)
             .read_to_end(&mut bytes)
             .map_err(|e| e.to_string())?;
         Ok(bytes)
-    })?;
+    })
+}
+
+#[cfg(not(verus_keep_ghost))]
+pub fn write_report(input: impl Read, mut output: impl Write) -> Result<(), String> {
+    let bytes = read_bytes(input)?;
     let query: Input = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
     let entries = collect_costs(&query.base, &query.candidate, &query.impact)?;
     let report =
@@ -96,5 +121,97 @@ pub fn write_report(input: impl Read, mut output: impl Write) -> Result<(), Stri
     // Value preserves the published JSON object's canonical key order.
     let value = serde_json::to_value(report).map_err(|e| e.to_string())?;
     serde_json::to_writer(&mut output, &value).map_err(|e| e.to_string())?;
+    output.flush().map_err(|e| e.to_string())
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Sample {
+    source: String,
+    workload: String,
+    start_ms: u64,
+    end_ms: u64,
+    // A missing outcome must not silently become a success.
+    error: serde_json::Value,
+    cpu_ms: Option<u64>,
+    peak_rss_bytes: Option<u64>,
+    io_bytes: Option<u64>,
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Window {
+    workload: String,
+    start_ms: u64,
+    end_ms: u64,
+    budget_ms: Option<u64>,
+    samples: Vec<Sample>,
+}
+
+#[cfg(not(verus_keep_ghost))]
+fn summarize(window: Window) -> serde_json::Value {
+    use serde_json::json;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let Some(elapsed) = window.end_ms.checked_sub(window.start_ms) else {
+        return json!({"status":"unknown", "reason":"window"});
+    };
+    if window.samples.is_empty() {
+        return json!({"status":"unknown", "reason":"no samples"});
+    }
+    let mut previous = window.start_ms;
+    let mut sources = BTreeSet::new();
+    let mut errors = BTreeMap::new();
+    let (mut cpu, mut io, mut peak) = (Some(0u64), Some(0u64), Some(0u64));
+    for (index, sample) in window.samples.iter().enumerate() {
+        let unknown = |reason: &str| {
+            json!({
+                "status":"unknown", "reason":reason, "sample_index":index, "source":sample.source
+            })
+        };
+        if window.workload.trim().is_empty() || sample.workload != window.workload {
+            return unknown("workload");
+        }
+        if sample.source.trim().is_empty() || !sources.insert(&sample.source) {
+            return unknown("source");
+        }
+        if !in_window(previous, sample.start_ms, sample.end_ms, window.end_ms) {
+            return unknown("interval");
+        }
+        previous = sample.end_ms;
+        match &sample.error {
+            serde_json::Value::Null => (),
+            serde_json::Value::String(code) if !code.trim().is_empty() => {
+                *errors.entry(code).or_insert(0usize) += 1;
+            }
+            _ => return unknown("outcome"),
+        }
+        for (total, value) in [(&mut cpu, sample.cpu_ms), (&mut io, sample.io_bytes)] {
+            *total = match total.zip(value) {
+                Some((sum, n)) => match sum.checked_add(n) {
+                    Some(v) => Some(v),
+                    None => return unknown("overflow"),
+                },
+                None => None,
+            };
+        }
+        peak = peak.zip(sample.peak_rss_bytes).map(|(a, b)| a.max(b));
+    }
+    json!({
+        "status":"comparable", "workload":window.workload, "samples":window.samples,
+        "start_ms":window.start_ms, "end_ms":window.end_ms, "elapsed_ms":elapsed,
+        "budget_ms":window.budget_ms, "remaining_ms":window.budget_ms.map(|b| remaining(b, elapsed)),
+        "attempts":window.samples.len(), "errors":errors,
+        "cpu_ms":cpu, "peak_rss_bytes":peak, "io_bytes":io
+    })
+}
+
+#[cfg(not(verus_keep_ghost))]
+pub fn write_window(input: impl Read, mut output: impl Write) -> Result<(), String> {
+    let bytes = read_bytes(input)?;
+    let window = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut output, &summarize(window)).map_err(|e| e.to_string())?;
     output.flush().map_err(|e| e.to_string())
 }

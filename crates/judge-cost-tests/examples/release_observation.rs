@@ -4,12 +4,12 @@ use vstd::prelude::*;
 
 verus! {
 fn decimal(field:&[u8])->(ok:bool)
-    ensures ok == (field.len() > 0 && forall |i:int| 0 <= i < field.len() ==> 48 <= field@[i] <= 57),
+    ensures ok == (field.len() > 0 && forall |i:int| 0 <= i < field.len() ==> 48 <= #[trigger] field@[i] <= 57),
 {
     if field.is_empty() { return false; }
     let mut i = 0;
     while i < field.len()
-        invariant i <= field.len(), forall |j:int| 0 <= j < i ==> 48 <= field@[j] <= 57,
+        invariant i <= field.len(), forall |j:int| 0 <= j < i ==> 48 <= #[trigger] field@[j] <= 57,
         decreases field.len()-i,
     {
         if field[i] < 48 || field[i] > 57 { return false; }

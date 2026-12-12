@@ -5,6 +5,41 @@
 mod policy;
 #[path = "../examples/release_observation.rs"]
 mod release_observation;
+
+verus! {
+pub fn release_workflow() -> &'static str {
+    include_str!("../../../.github/workflows/release.yml")
+}
+}
+
+#[cfg(not(verus_keep_ghost))]
+#[test]
+fn release_build_exercises_the_binary_before_upload() {
+    let workflow: serde_yaml::Value = serde_yaml::from_str(release_workflow()).unwrap();
+    let steps = workflow["jobs"]["build"]["steps"].as_sequence().unwrap();
+    let upload = steps
+        .iter()
+        .position(|step| {
+            step["uses"]
+                .as_str()
+                .is_some_and(|name| name.starts_with("actions/upload-artifact@"))
+        })
+        .expect("release artifact upload");
+    let command = "cargo run --quiet --release --locked --manifest-path crates/judge-cost-tests/Cargo.toml --example release_observation -- --build";
+    let observer = steps[..upload]
+        .iter()
+        .find(|step| {
+            step["run"]
+                .as_str()
+                .is_some_and(|run| run.lines().any(|line| line.trim() == command))
+        })
+        .expect("run the locked release observer before upload");
+    assert_eq!(observer["env"]["PLATFORM"], "${{ matrix.platform }}");
+    assert!(
+        observer.get("if").is_none(),
+        "exercise all release platforms"
+    );
+}
 #[cfg(not(verus_keep_ghost))]
 use verus_builtin_macros::verus;
 #[cfg(verus_keep_ghost)]

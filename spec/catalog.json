@@ -69,5 +69,17 @@
       ]
     }
   ],
-  "deliveries": []
+  "deliveries": [
+    {
+      "requirement": "judge-cost/measurement-window",
+      "tag": "v0.1.10",
+      "change": "added",
+      "state": "ready",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/137",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/pull/139",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/actions/runs/48997619457"
+      ]
+    }
+  ]
 }

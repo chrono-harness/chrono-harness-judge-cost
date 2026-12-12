@@ -1,4 +1,12 @@
 [
+  {"requirement":"judge-cost/measurement-window","criterion":"7e004b3919d35424c94f3b79cca15a35b0bd5c05","kind":"document","path":"README.md","owner":"host"},
+  {"requirement":"judge-cost/measurement-window","criterion":"7e004b3919d35424c94f3b79cca15a35b0bd5c05","kind":"source","path":"crates/judge-cost/src/report.rs","owner":"judge-cost"},
+  {"requirement":"judge-cost/measurement-window","criterion":"7e004b3919d35424c94f3b79cca15a35b0bd5c05","kind":"source","path":"crates/judge-cost/src/main.rs","owner":"judge-cost"},
+  {"requirement":"judge-cost/measurement-window","criterion":"7e004b3919d35424c94f3b79cca15a35b0bd5c05","kind":"proof","path":"crates/judge-cost/src/report.rs","owner":"judge-cost"},
+  {"requirement":"judge-cost/measurement-window","criterion":"7e004b3919d35424c94f3b79cca15a35b0bd5c05","kind":"test","path":"crates/judge-cost-tests/tests/verified_cost.rs","owner":"judge-cost-tests"},
+  {"requirement":"judge-cost/measurement-window","criterion":"7e004b3919d35424c94f3b79cca15a35b0bd5c05","kind":"rule","rule":"cost.measure","repository":"chrono-harness/chrono-harness-instructions","sha256":"586298076404817d6f2a6a40c21b60835057e5bf41a5159e3169ba8f58854131"},
+  {"requirement":"judge-cost/measurement-window","criterion":"7e004b3919d35424c94f3b79cca15a35b0bd5c05","kind":"rule","rule":"recovery.bounded","repository":"chrono-harness/chrono-harness-instructions","sha256":"f80b714723a2d9234450ab66eddbaa9bd2cc173a2be8f20b1e68d497f0a055f1"},
+
   {"requirement":"judge-cost/measurement-window","criterion":"2bbc2f13544c6345fa2670b41a629e55b84161a3","kind":"document","path":"README.md","owner":"host"},
   {"requirement":"judge-cost/measurement-window","criterion":"2bbc2f13544c6345fa2670b41a629e55b84161a3","kind":"source","path":"crates/judge-cost/src/report.rs","owner":"judge-cost"},
   {"requirement":"judge-cost/measurement-window","criterion":"2bbc2f13544c6345fa2670b41a629e55b84161a3","kind":"source","path":"crates/judge-cost/src/main.rs","owner":"judge-cost"},

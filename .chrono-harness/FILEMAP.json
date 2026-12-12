@@ -693,10 +693,20 @@
       "owner": "host",
       "surface": "product",
       "cost": "unmeasured",
-      "edges": [],
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
       "verification": {
-        "role": "data",
-        "roots": []
+        "role": "program",
+        "roots": [
+          {
+            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
+            "operation": "verify.judge-cost-tests"
+          }
+        ]
       }
     },
     {
@@ -875,6 +885,27 @@
     },
     {
       "path": "crates/judge-cost-tests/tests/verified_cost.rs",
+      "owner": "judge-cost-tests",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
+            "operation": "verify.judge-cost-tests"
+          }
+        ]
+      }
+    },
+    {
+      "path": "crates/judge-cost-tests/examples/release_observation.rs",
       "owner": "judge-cost-tests",
       "surface": "test",
       "cost": "unmeasured",

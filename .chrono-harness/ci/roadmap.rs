@@ -39,13 +39,13 @@ pub fn deployed_ci_installer() -> &'static str {
 }
 
 pub fn deployed_tool_installer() -> (source: &'static str) {
-    include_str!("../install-tools.sh")
+    concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json"))
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "7bda35af29fc79fcd24b0fa9c83eaec611bf956739490001673dad480f5a3654"@),
+    ensures accepted == (digest@ == "8394216246b3f499721005e3c135cffc83dec8920d706cf6ed0106d81c15a327"@),
 {
-    *digest == "7bda35af29fc79fcd24b0fa9c83eaec611bf956739490001673dad480f5a3654".to_string()
+    *digest == "8394216246b3f499721005e3c135cffc83dec8920d706cf6ed0106d81c15a327".to_string()
 }
 
 pub fn deployed_roadmap() -> (&'static str, &'static str) {
@@ -107,7 +107,7 @@ mod native {
         let digest = roadmap_digest(deployed_tool_installer());
         assert!(
             installer_digest_matches(&digest),
-            "install-tools.sh differs from the selected template"
+            "the launcher or its request differs from the selected host installation"
         );
     }
 

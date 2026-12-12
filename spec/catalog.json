@@ -3,6 +3,18 @@
   "repository": "chrono-harness/chrono-harness-judge-cost",
   "requirements": [
     {
+      "id": "judge-cost/measurement-window",
+      "title": "按同一工作量和串行窗口比较实际成本",
+      "behavior": "window-v1 按原始毫秒预算和来源明确的实际尝试报告窗口时延、剩余额度、错误次数与资源。声明成本不作为测量输入。",
+      "acceptance": [
+        "每个实际尝试保留来源与时间，错误按类别计数，重试及等待都消耗同一窗口的时间。预算未知时剩余额度为 null。",
+        "CPU 毫秒和 IO 字节各自相加，峰值驻留内存取最大字节数。缺测坐标为 null。",
+        "工作量不一致、缺样、重复来源、越界、重叠和溢出返回 unknown 及诊断，不发布局部合计。"
+      ],
+      "requires": [],
+      "evidence": ["https://github.com/chrono-harness/chrono-harness-judge-cost/issues/137"]
+    },
+    {
       "id": "judge-cost/change-cost-report",
       "title": "报告变更成本和实际执行",
       "behavior": "在固定基线与候选上列出变更文件、受影响项目、选中测试、退役测试的成本来源。声明成本与实际测量分别给出。",
@@ -57,5 +69,17 @@
       ]
     }
   ],
-  "deliveries": []
+  "deliveries": [
+    {
+      "requirement": "judge-cost/measurement-window",
+      "tag": "v0.1.10",
+      "change": "added",
+      "state": "ready",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/137",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/pull/139",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/actions/runs/48997619457"
+      ]
+    }
+  ]
 }

@@ -29,10 +29,7 @@ jobs:
         shell: bash
         env:
           HOST_RELEASE: ${{ steps.host-release.outputs.executable }}
-        run: |
-          set -euo pipefail
-          prerelease=$("$HOST_RELEASE" check-pushed-tag "$GITHUB_REF_NAME" --prerelease)
-          printf 'prerelease=%s\n' "$prerelease" >> "$GITHUB_OUTPUT"
+        run: '"$HOST_RELEASE" check-pushed-tag "$GITHUB_REF_NAME" --github-output'
   build:
     needs: source
     strategy:
@@ -60,19 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo build --release --locked --manifest-path crates/judge-cost/Cargo.toml
-          binary="$CARGO_TARGET_DIR/release/chrono-judge-cost"
-          "$binary" --version | grep -Ex 'chrono-judge-cost [0-9]+[.][0-9]+[.][0-9]+'
-          code=0
-          "$binary" --protocol chrono-judge/v1 <<< '{}' 2>"$RUNNER_TEMP/cost-error" || code=$?
-          test "$code" = 2
-          grep -F 'E_PROTOCOL:' "$RUNNER_TEMP/cost-error"
-          samples=crates/judge-cost-tests/tests/fixtures
-          jq -n --slurpfile view "$samples/filemap-view.json" --slurpfile impacts "$samples/impact-summaries.json" \
-            '{base:$view[0],candidate:$view[0],impact:$impacts[0].changed_model,binding:{base:"base",candidate:"candidate",candidate_tree:"tree",registry_digest:"registry",context_digest:"context"}}' \
-            | "$binary" report-v1 \
-            | jq -e '.status == "warn" and .findings[0].code == "W_COST_UNKNOWN" and .outputs.costs.binding.candidate_tree == "tree"'
-          mkdir "$RUNNER_TEMP/dist"
-          cp "$CARGO_TARGET_DIR/release/chrono-judge-cost" "$RUNNER_TEMP/dist/chrono-judge-cost-$PLATFORM"
+          cargo run --quiet --release --locked --manifest-path crates/judge-cost-tests/Cargo.toml --example release_observation -- --build
       - uses: actions/upload-artifact@v7.0.2
         with:
           name: ${{ matrix.platform }}
@@ -89,18 +74,17 @@ jobs:
         with:
           path: ${{ runner.temp }}/dist
           merge-multiple: true
+      - name: Install fixed release verifier
+        id: host-release
+        uses: chrono-harness/chrono-harness-host-release@component-actions/stable
       - name: Publish binaries and their checksums
         working-directory: ${{ runner.temp }}/dist
         env:
           GH_TOKEN: ${{ github.token }}
           PRERELEASE: ${{ needs.source.outputs.prerelease }}
+          HOST_RELEASE: ${{ steps.host-release.outputs.executable }}
         shell: bash
-        run: |
-          set -euo pipefail
-          sha256sum chrono-judge-cost-macos-aarch64 chrono-judge-cost-linux-x86_64 > SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
-            --title "$GITHUB_REF_NAME" --generate-notes --prerelease="$PRERELEASE" \
-            chrono-judge-cost-macos-aarch64 chrono-judge-cost-linux-x86_64 SHA256SUMS
+        run: '"$HOST_RELEASE" publish-assets chrono-judge-cost-macos-aarch64 chrono-judge-cost-linux-x86_64'
   publish-install-action:
     needs: [source, publish]
     if: >-
@@ -109,7 +93,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))
     permissions:
       contents: write
-    uses: chrono-harness/chrono-harness-copier/.github/workflows/publish-component-action.yml@30c417cccb67b27ec878ef4665f0b79550aea341
+    uses: chrono-harness/chrono-harness-copier/.github/workflows/publish-component-action.yml@a826da1d5f493d4c52d7f12702efcf2b01c7a97e
     with:
       binary: chrono-judge-cost
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}

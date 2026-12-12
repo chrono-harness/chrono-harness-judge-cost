@@ -110,6 +110,14 @@
         {
           "kind": "test-execution",
           "to": "test:judge-cost-tests"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:check.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:.github/workflows/check.yml"
         }
       ],
       "verification": {
@@ -120,6 +128,66 @@
             "operation": "verify.judge-cost-tests"
           }
         ]
+      }
+    },
+    {
+      "path": ".chrono-harness/ci/component.json",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install.sh"
+        },
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
+      "path": ".chrono-harness/ci/seeds/chrono-host-bootstrap-linux-x86_64",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:check.sh"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
+      "path": ".chrono-harness/ci/seeds/chrono-host-bootstrap-macos-aarch64",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:.chrono-harness/ci/install.sh"
+        },
+        {
+          "kind": "runtime-input",
+          "to": "file:check.sh"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
       }
     },
     {
@@ -177,6 +245,70 @@
     },
     {
       "path": ".chrono-harness/config.json",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
+      "path": ".chrono-harness/installer/chrono-distribution-linux-aarch64",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
+      "path": ".chrono-harness/installer/chrono-distribution-linux-x86_64",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
+      "path": ".chrono-harness/installer/chrono-distribution-macos-aarch64",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
+      "path": ".chrono-harness/installer/request.json",
       "owner": "host",
       "surface": "product",
       "cost": "unmeasured",
@@ -561,10 +693,20 @@
       "owner": "host",
       "surface": "product",
       "cost": "unmeasured",
-      "edges": [],
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
       "verification": {
-        "role": "data",
-        "roots": []
+        "role": "program",
+        "roots": [
+          {
+            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
+            "operation": "verify.judge-cost-tests"
+          }
+        ]
       }
     },
     {
@@ -603,6 +745,26 @@
       "surface": "product",
       "cost": "unmeasured",
       "edges": [],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
+      "path": ".chrono-harness/ci/native-check.json",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "runtime-input",
+          "to": "file:check.sh"
+        },
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
       "verification": {
         "role": "data",
         "roots": []
@@ -690,6 +852,22 @@
       }
     },
     {
+      "path": "crates/judge-cost-tests/tests/fixtures/host-window.json",
+      "owner": "judge-cost-tests",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
       "path": "crates/judge-cost-tests/tests/fixtures/impact-summaries.json",
       "owner": "judge-cost-tests",
       "surface": "test",
@@ -707,6 +885,27 @@
     },
     {
       "path": "crates/judge-cost-tests/tests/verified_cost.rs",
+      "owner": "judge-cost-tests",
+      "surface": "test",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
+            "operation": "verify.judge-cost-tests"
+          }
+        ]
+      }
+    },
+    {
+      "path": "crates/judge-cost-tests/examples/release_observation.rs",
       "owner": "judge-cost-tests",
       "surface": "test",
       "cost": "unmeasured",

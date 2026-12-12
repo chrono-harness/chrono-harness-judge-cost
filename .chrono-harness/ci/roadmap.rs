@@ -39,13 +39,13 @@ pub fn deployed_ci_installer() -> &'static str {
 }
 
 pub fn deployed_tool_installer() -> (source: &'static str) {
-    include_str!("../install-tools.sh")
+    concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json"))
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "7bda35af29fc79fcd24b0fa9c83eaec611bf956739490001673dad480f5a3654"@),
+    ensures accepted == (digest@ == "326783237170072eeb122e3d393961d439c5740136dc512606b4fb056f45cdeb"@),
 {
-    *digest == "7bda35af29fc79fcd24b0fa9c83eaec611bf956739490001673dad480f5a3654".to_string()
+    *digest == "326783237170072eeb122e3d393961d439c5740136dc512606b4fb056f45cdeb".to_string()
 }
 
 pub fn deployed_roadmap() -> (&'static str, &'static str) {
@@ -80,26 +80,44 @@ mod native {
     #[test]
     fn hosted_installer_consumes_the_fixed_component_executables() {
         let source = deployed_ci_installer();
-        assert!(!source.contains("chrono-ci) executable="));
-        assert!(source.lines().any(|line| line.starts_with("set -- ")
-            && line.split_whitespace().any(|tool| tool == "chrono-ci")));
-        assert!(source.contains(
-            r#"chrono-host-bootstrap) executable=${CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE:?"#
-        ));
-        assert!(
-            source.contains(r#""$RUNNER_TEMP"/chrono-component.*/"$tool") test -x "$executable""#)
-        );
-        assert!(source.contains(r#"ln -sfn "$executable" ".chrono-harness/bin/$tool""#));
+        assert!(source.contains(r#"ci-install-component-v1 "$directory/component.json""#));
+        let request: serde_json::Value =
+            serde_json::from_str(include_str!("component.json")).unwrap();
+        let tools = request["tools"].as_array().unwrap();
+        for expected in [
+            "chrono-ci",
+            "chrono-host-bootstrap=CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE",
+        ] {
+            assert!(
+                tools.iter().any(|tool| tool.as_str() == Some(expected)),
+                "{expected}"
+            );
+        }
+        assert_eq!(request["replace_existing_query"], true);
     }
 
     #[test]
-    fn native_compiler_check_uses_the_installed_selector_before_source_verification() {
-        let script = native_compiler_check();
-        let selector = r#"chrono-host-bootstrap select-native-cargo-library "$(pwd -P)/$product" "$scratch/build.jsonl""#;
-        let source_check = r#"chrono-host-bootstrap check-compiler-sources native "$stem""#;
-        let selection = script.find(selector).expect("registered Cargo selector");
-        let verification = script.find(source_check).expect("registered source check");
-        assert!(selection < verification);
+    fn native_check_uses_the_registered_product_and_consumers() {
+        assert_eq!(
+            native_compiler_check().lines().last().unwrap(),
+            r#"exec ".chrono-harness/ci/seeds/$asset" component-check-v1 "$0" "${BASH_VERSINFO[0]}" --bash-messages "${messages[@]}" .chrono-harness/ci/native-check.json "$@""#
+        );
+        let recipe: serde_json::Value =
+            serde_json::from_str(include_str!("native-check.json")).unwrap();
+        assert_eq!(recipe["product"], "crates/judge-cost/Cargo.toml");
+        assert_eq!(recipe["tests"], "crates/judge-cost-tests/Cargo.toml");
+        assert_eq!(recipe["temporary"]["root"], ".chrono-harness/native-check");
+        assert_eq!(
+            recipe["sources"],
+            serde_json::json!(["src/verified_cost.rs", "src/lib.rs", "src/report.rs"])
+        );
+        assert_eq!(
+            recipe["consumers"]["required"],
+            serde_json::json!([
+                "report_command_publishes_the_warning_and_exact_supplied_binding",
+                "report_retains_endpoint_row_pointers_after_sorting_and_model_escaping"
+            ])
+        );
     }
 
     #[test]
@@ -107,7 +125,7 @@ mod native {
         let digest = roadmap_digest(deployed_tool_installer());
         assert!(
             installer_digest_matches(&digest),
-            "install-tools.sh differs from the selected template"
+            "the launcher or its request differs from the selected host installation"
         );
     }
 

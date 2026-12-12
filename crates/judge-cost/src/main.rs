@@ -35,11 +35,14 @@ pub fn write_diagnostic(output: &mut impl Write, message: String) -> bool {
 #[cfg(not(verus_keep_ghost))]
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if chrono_judge_cost::direct_report(args.first().and_then(|arg| arg.to_str()), args.len()) {
-        let result = chrono_judge_cost::report::write_report_to_fd(
-            std::io::stdin().lock(),
-            std::io::stdout().lock(),
-        );
+    let name = args.first().and_then(|arg| arg.to_str());
+    let window = chrono_judge_cost::report::direct_window(name, args.len());
+    if window || chrono_judge_cost::direct_report(name, args.len()) {
+        let result = if window {
+            chrono_judge_cost::report::write_window(io::stdin().lock(), io::stdout().lock())
+        } else {
+            chrono_judge_cost::report::write_report_to_fd(io::stdin().lock(), io::stdout().lock())
+        };
         let (status, error) = chrono_judge_cost::exit_report(result);
         return finish(status, error, |message| {
             write_diagnostic(&mut io::stderr().lock(), message)

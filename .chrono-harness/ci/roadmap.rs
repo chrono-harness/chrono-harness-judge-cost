@@ -4,10 +4,38 @@ use verus_builtin_macros::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
+mod roadmap_lock {
+    use super::*;
+
+    verus! {
+    #[derive(Clone, Copy)]
+    pub enum RoadmapAction { Checkout, GithubScript, HostRelease }
+
+    pub fn roadmap_action(action: RoadmapAction, owner_id: u64, repo_id: u64) -> (accepted: bool)
+        ensures accepted == match action {
+            RoadmapAction::Checkout => owner_id == 44036562 && repo_id == 197814629,
+            RoadmapAction::GithubScript => owner_id == 44036562 && repo_id == 205262760,
+            RoadmapAction::HostRelease => owner_id == 359866493 && repo_id == 1467658410,
+        },
+    {
+        match action {
+            RoadmapAction::Checkout => owner_id == 44036562 && repo_id == 197814629,
+            RoadmapAction::GithubScript => owner_id == 44036562 && repo_id == 205262760,
+            RoadmapAction::HostRelease => owner_id == 359866493 && repo_id == 1467658410,
+        }
+    }
+    }
+}
+use roadmap_lock::{RoadmapAction, roadmap_action};
+
 verus! {
 /// Bind the running host adapter to this existing Verus operation.
 pub fn native_compiler_check() -> &'static str {
     include_str!("../../check.sh")
+}
+
+pub fn deployed_ci_installer() -> &'static str {
+    include_str!("install.sh")
 }
 
 pub fn deployed_tool_installer() -> (source: &'static str) {
@@ -15,12 +43,11 @@ pub fn deployed_tool_installer() -> (source: &'static str) {
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "0a79a172801d92e96212034f0accaf3b4af3e4ec0f056cb3250e267bd64ecc5e"@),
+    ensures accepted == (digest@ == "7bda35af29fc79fcd24b0fa9c83eaec611bf956739490001673dad480f5a3654"@),
 {
-    *digest == "0a79a172801d92e96212034f0accaf3b4af3e4ec0f056cb3250e267bd64ecc5e".to_string()
+    *digest == "7bda35af29fc79fcd24b0fa9c83eaec611bf956739490001673dad480f5a3654".to_string()
 }
 
-/// Both deployed files are inputs to this proof compilation and its native test.
 pub fn deployed_roadmap() -> (&'static str, &'static str) {
     (include_str!("../../.github/roadmap.cjs"), include_str!("../../.github/workflows/issue-roadmap.yml"))
 }
@@ -29,17 +56,11 @@ pub fn deployed_roadmap_lock() -> &'static str {
     include_str!("../../.github/workflows/actions.lock")
 }
 
-pub fn roadmap_repository(checkout: bool, owner_id: u64, repo_id: u64) -> (accepted: bool)
-    ensures accepted == (owner_id == 44036562 && ((checkout && repo_id == 197814629)
-        || (!checkout && repo_id == 205262760))),
-{
-    owner_id == 44036562 && repo_id == (if checkout { 197814629 } else { 205262760 })
-}
 /// The native caller hashes the actual UTF-8 bytes embedded above.
 pub fn roadmap_matches(script: &String, workflow: &String) -> (accepted: bool)
-    ensures accepted == (script@ == "86e97ab0ed63be36d37d32e7d164da4e226c6f616685ad4ce1dd75f814095f8a"@ && workflow@ == "a96441312ef65ef562263e22bdb3e0afa2f2af2b3c0a1d6f4efcce07d3c5d62f"@),
+    ensures accepted == (script@ == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b"@ && workflow@ == "73b62b752e59fe9f0be43afe22d07c11b9c8b95382f3067053c5188ac06d93e0"@),
 {
-    *script == "86e97ab0ed63be36d37d32e7d164da4e226c6f616685ad4ce1dd75f814095f8a".to_string() && *workflow == "a96441312ef65ef562263e22bdb3e0afa2f2af2b3c0a1d6f4efcce07d3c5d62f".to_string()
+    *script == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b".to_string() && *workflow == "73b62b752e59fe9f0be43afe22d07c11b9c8b95382f3067053c5188ac06d93e0".to_string()
 }
 }
 
@@ -54,6 +75,21 @@ mod native {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect()
+    }
+
+    #[test]
+    fn hosted_installer_consumes_the_fixed_component_executables() {
+        let source = deployed_ci_installer();
+        assert!(!source.contains("chrono-ci) executable="));
+        assert!(source.lines().any(|line| line.starts_with("set -- ")
+            && line.split_whitespace().any(|tool| tool == "chrono-ci")));
+        assert!(source.contains(
+            r#"chrono-host-bootstrap) executable=${CHRONO_CI_HOST_BOOTSTRAP_EXECUTABLE:?"#
+        ));
+        assert!(
+            source.contains(r#""$RUNNER_TEMP"/chrono-component.*/"$tool") test -x "$executable""#)
+        );
+        assert!(source.contains(r#"ln -sfn "$executable" ".chrono-harness/bin/$tool""#));
     }
 
     #[test]
@@ -75,20 +111,76 @@ mod native {
         );
     }
 
+    fn commit_oid(sha: &str) -> bool {
+        sha.len() == 40
+            && sha
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            && !sha.bytes().all(|b| b == b'0')
+    }
+
+    fn pinned_release_verifier(workflow: &str) -> Option<String> {
+        let prefix = "        uses: chrono-harness/chrono-harness-host-release@";
+        let mut used = None;
+        let mut projected = String::with_capacity(workflow.len());
+        for line in workflow.split_inclusive('\n') {
+            let Some(reference) = line.strip_prefix(prefix) else {
+                projected.push_str(line);
+                continue;
+            };
+            let sha = reference.strip_suffix('\n')?;
+            if !commit_oid(sha) || used.is_some_and(|other| other != sha) {
+                return None;
+            }
+            used = Some(sha);
+            projected.push_str(prefix);
+            projected.push_str("PINNED\n");
+        }
+        used.map(|_| projected)
+    }
+
+    #[test]
+    fn release_verifier_requires_one_pinned_revision() {
+        let (_, workflow) = deployed_roadmap();
+        let prefix = "        uses: chrono-harness/chrono-harness-host-release@";
+        let original = workflow
+            .lines()
+            .find_map(|line| line.strip_prefix(prefix))
+            .unwrap();
+        let alternative = if original.starts_with('a') {
+            "b".repeat(40)
+        } else {
+            "a".repeat(40)
+        };
+        let fixed = workflow.replace(original, &"c".repeat(40));
+        let all = workflow.replace(original, &alternative);
+        assert_eq!(
+            pinned_release_verifier(&fixed),
+            pinned_release_verifier(&all)
+        );
+        let one = fixed.replacen(&"c".repeat(40), &alternative, 1);
+        assert!(pinned_release_verifier(&one).is_none());
+        assert!(pinned_release_verifier(&workflow.replace(original, "stable")).is_none());
+    }
+
     fn locked_roadmap_reference<'a>(
-        lock: &Value,
+        lock: &'a Value,
         workflow: &'a [Value],
-        repo: &str,
-        checkout: bool,
-    ) -> Option<&'a str> {
+        action: RoadmapAction,
+    ) -> Option<(&'a str, &'a str)> {
+        let repository = match action {
+            RoadmapAction::Checkout => "actions/checkout",
+            RoadmapAction::GithubScript => "actions/github-script",
+            RoadmapAction::HostRelease => "chrono-harness/chrono-harness-host-release",
+        };
         let mut matched = None;
         for item in workflow {
             let name = item.as_str()?;
             let (source, reference) = name.split_once('@')?;
-            if !source.eq_ignore_ascii_case(repo) {
+            if !source.eq_ignore_ascii_case(repository) {
                 continue;
             }
-            if source != repo || matched.is_some() {
+            if source != repository || matched.is_some() {
                 return None;
             }
             let entry = lock["dependencies"].get(name)?;
@@ -97,24 +189,24 @@ mod native {
                 || !reference
                     .bytes()
                     .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-' | b'/'))
-                || entry["ref"].as_str() != Some(reference)
+                || (if commit_oid(reference) {
+                    reference != sha
+                } else {
+                    entry["ref"].as_str() != Some(reference)
+                })
                 || entry
                     .get("hostname")
                     .is_some_and(|v| v.as_str() != Some("github.com"))
-                || sha.len() != 40
-                || !sha
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-                || sha.bytes().all(|b| b == b'0')
-                || !roadmap_repository(
-                    checkout,
+                || !commit_oid(sha)
+                || !roadmap_action(
+                    action,
                     entry["owner_id"].as_u64()?,
                     entry["repo_id"].as_u64()?,
                 )
             {
                 return None;
             }
-            matched = Some(name);
+            matched = Some((name, sha));
         }
         matched
     }
@@ -125,31 +217,40 @@ mod native {
             return None;
         }
         let mapping = lock["workflows"][".github/workflows/issue-roadmap.yml"].as_sequence()?;
-        let checkout = locked_roadmap_reference(&lock, mapping, "actions/checkout", true)?;
-        let script = locked_roadmap_reference(&lock, mapping, "actions/github-script", false)?;
+        let (checkout, _) = locked_roadmap_reference(&lock, mapping, RoadmapAction::Checkout)?;
+        let (github_script, _) =
+            locked_roadmap_reference(&lock, mapping, RoadmapAction::GithubScript)?;
+        let (release, sha) = locked_roadmap_reference(&lock, mapping, RoadmapAction::HostRelease)?;
         let mut projected = String::with_capacity(workflow.len());
         for line in workflow.split_inclusive('\n') {
             if let Some(value) = line.strip_prefix("      - uses: ") {
                 let repository = match value.strip_suffix('\n')? {
                     v if v == checkout => "actions/checkout",
-                    v if v == script => "actions/github-script",
+                    v if v == github_script => "actions/github-script",
                     _ => return None,
                 };
                 projected.push_str("      - uses: ");
                 projected.push_str(repository);
                 projected.push_str("@LOCKED\n");
+            } else if let Some(value) = line.strip_prefix("        uses: ") {
+                if value.strip_suffix('\n')? != release {
+                    return None;
+                }
+                projected.push_str("        uses: chrono-harness/chrono-harness-host-release@");
+                projected.push_str(sha);
+                projected.push('\n');
             } else {
                 projected.push_str(line);
             }
         }
-        Some(projected)
+        pinned_release_verifier(&projected)
     }
 
     #[test]
     fn locked_roadmap_rejects_changes_to_its_deployment_contract() {
         let (script, workflow) = deployed_roadmap();
-        let lock = deployed_roadmap_lock();
         let script_hash = roadmap_digest(script);
+        let lock = deployed_roadmap_lock();
         let accepted = |candidate: &str, lock: &str| {
             roadmap_structure(candidate, lock)
                 .is_some_and(|structure| roadmap_matches(&script_hash, &roadmap_digest(&structure)))
@@ -158,7 +259,7 @@ mod native {
             ("actions/checkout@", "other/checkout@"),
             ("contents: read", "contents: write"),
             ("    steps:\n", "    steps:\n      - run: echo extra\n"),
-            (".releaseIssue(", ".different("),
+            ("releaseIssue(github, context)", "other(github, context)"),
         ] {
             let edit = workflow.replacen(expected, changed, 1);
             assert_ne!(edit, workflow);
@@ -168,6 +269,7 @@ mod native {
             ".github/workflows/issue-roadmap.yml",
             "197814629",
             "205262760",
+            "1467658410",
         ] {
             let edit = lock.replace(expected, "absent");
             assert_ne!(edit, lock);
@@ -187,7 +289,7 @@ mod native {
             roadmap_matches(&script_hash, &workflow_hash),
             "roadmap.cjs or issue-roadmap.yml differs from the selected template"
         );
-        assert!(!roadmap_matches(&workflow_hash, &workflow_hash));
-        assert!(!roadmap_matches(&script_hash, &script_hash));
+        assert!(!roadmap_matches(&String::new(), &workflow_hash));
+        assert!(!roadmap_matches(&script_hash, &String::new()));
     }
 }

@@ -34,6 +34,22 @@ select_tool() {
         *) dynamic=1 ;;
     esac
 }
+select_recipe() {
+    has_fixed=0
+    if [ -n "$fixed_pins" ] && grep -Fqx "[tools.\"http:$command\"]" "$fixed_pins"; then
+        has_fixed=1
+    fi
+    case "$dynamic:$has_fixed:${CHRONO_TOOL_CHANNEL+x}" in
+        0:0:) source=$config_dir/chrono-harness.toml ;;
+        0:0:x) source=$config_dir/chrono-harness.toml ;;
+        0:1:) source=$config_dir/chrono-harness.toml ;;
+        0:1:x) source=$config_dir/chrono-harness.toml ;;
+        1:0:) resolve_dynamic; source=$manifest ;;
+        1:0:x) resolve_dynamic; source=$manifest ;;
+        1:1:) source=$manifest ;;
+        1:1:x) resolve_dynamic; source=$manifest ;;
+    esac
+}
 select_platform() {
     case "$1" in
         Linux-x86_64) platform=linux-x64; asset=linux-x86_64; seed_sha=$2; other_platform=macos-arm64 ;;
@@ -61,6 +77,17 @@ accept_checksum() {
         fail "SHA-256 mismatch for $3"
     fi
 }
+record_verified_executable() {
+    printf '%s' "$2" > "$work/$1.path"
+}
+select_executable() {
+    if [ -f "$work/$1.path" ]; then
+        # The path ends in the command basename, so command substitution preserves it.
+        selected=$(cat "$work/$1.path")
+    else
+        selected=$(mise which "$1")
+    fi
+}
 publish_selection() {
     # $1 is the staged selection, $2 the mv destination, $3 the file to remove.
     # Installation, digest and path failures keep the previous file by exiting before this call.
@@ -72,7 +99,7 @@ publish_selection() {
 }
 
 if [ "${CHRONO_TOOL_CHANNEL+x}" = x ]; then validate_override "$CHRONO_TOOL_CHANNEL"; fi
-select_platform "$(uname -s)-$(uname -m)" 8fd9f01086ad928167f2a6a0db1f6277ffc9c60cbfaf5b1994de946044040058 ff5dd4a2943b672b7fd2f1450c4a1e27dd181cbefe12536c92c75a06dd84d63e
+select_platform "$(uname -s)-$(uname -m)" a993a03da1855439a31a1b61574968953cb5637c3c03ba27a04e51a87c6032a4 b54fe6d0d63ee7b9607866c3d063074a7d1b27f81289992f8a8bae2a6a2bd762
 verify() {
     if command -v sha256sum >/dev/null 2>&1; then digest=$(sha256sum < "$1")
     else digest=$(shasum -a 256 < "$1"); fi
@@ -88,7 +115,9 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 manifest=$work/mise.toml
-: > "$manifest"
+fixed_pins=${CHRONO_CI_FIXED_PINS:-}
+if [ -n "${CHRONO_TOOL_CHANNEL+x}" ]; then fixed_pins=; fi
+if [ -n "$fixed_pins" ]; then cat "$fixed_pins" > "$manifest"; else : > "$manifest"; fi
 disabled=$(mise settings get disable_tools)
 legacy=$config_dir/zz-chrono-harness-resolved.toml
 projection=$config_dir/selected-chrono-harness.toml
@@ -148,7 +177,7 @@ resolve_dynamic() {
         downloads=$(mktemp -d "$temp_parent/chrono-install.XXXXXXXX")
         seed=$downloads/chrono-host-release
         curl --disable --proto '=https' --proto-redir '=https' --fail --silent --show-error --location \
-            "https://github.com/chrono-harness/chrono-harness-host-release/releases/download/v0.1.1/chrono-host-release-$asset" -o "$seed"
+            "https://github.com/chrono-harness/chrono-harness-host-release/releases/download/v0.1.16-alpha.4/chrono-host-release-$asset?request=${downloads##*/}" -o "$seed"
         verify "$seed" "$seed_sha"
         chmod 700 "$seed"
     fi
@@ -179,7 +208,7 @@ AUTH
             if more_release_pages "$state"; then page=$((page + 1)); else break; fi
         done
     fi
-    "$seed" resolve-install-v1 --mise-tool "$command" "$repository" "$selector" \
+    "$seed" resolve-install-v1 --fresh-mise-tool "$command" "$repository" "$selector" \
         "$command-linux-x86_64" "$command-macos-aarch64" "$pages"/*.json >> "$manifest"
 }
 # Resolve each enabled command once, then install and verify that exact selection.
@@ -187,12 +216,7 @@ set --
 : > "$work/checksums"
 while read -r command repository default_selector; do
     select_tool "$command" "$default_selector" || continue
-    if [ "$dynamic" = 0 ]; then
-        source=$config_dir/chrono-harness.toml
-    else
-        resolve_dynamic
-        source=$manifest
-    fi
+    select_recipe
     version=$(mise config get --file "$source" "tools.\"http:$command\".version")
     expected=$(mise config get --file "$source" "tools.\"http:$command\".platforms.$platform.checksum")
     if [ "$dynamic" = 1 ]; then
@@ -204,26 +228,26 @@ while read -r command repository default_selector; do
     printf '%s %s\n' "$command" "$expected" >> "$work/checksums"
 done <<'TOOLS'
 chrono-cache chrono-harness/chrono-harness-cache pinned
-chrono-ci chrono-harness/chrono-harness-ci pinned
+chrono-ci chrono-harness/chrono-harness-ci v0.1.26-alpha.3
 chrono-diagnostics chrono-harness/chrono-harness-diagnostics pinned
 chrono-distribution chrono-harness/chrono-harness-distribution pinned
-chrono-harness chrono-harness/chrono-harness-runner pinned
+chrono-harness chrono-harness/chrono-harness-runner v0.1.41
 chrono-host-bootstrap chrono-harness/chrono-harness-host-bootstrap pinned
 chrono-host-release chrono-harness/chrono-harness-host-release pinned
-chrono-inputs chrono-harness/chrono-harness-inputs pinned
+chrono-inputs chrono-harness/chrono-harness-inputs v0.1.17
 chrono-instructions chrono-harness/chrono-harness-instructions pinned
-chrono-judge-ci chrono-harness/chrono-harness-judge-ci pinned
-chrono-judge-cost chrono-harness/chrono-harness-judge-cost pinned
-chrono-judge-filemap chrono-harness/chrono-harness-judge-filemap pinned
-chrono-judge-mixed chrono-harness/chrono-harness-judge-mixed pinned
-chrono-judge-projects chrono-harness/chrono-harness-judge-projects pinned
-chrono-judge-registration chrono-harness/chrono-harness-judge-registration pinned
-chrono-judge-routes chrono-harness/chrono-harness-judge-routes pinned
-chrono-judge-workflow chrono-harness/chrono-harness-judge-workflow pinned
-chrono-pr chrono-harness/chrono-harness-pr pinned
+chrono-judge-ci chrono-harness/chrono-harness-judge-ci v0.1.24
+chrono-judge-cost chrono-harness/chrono-harness-judge-cost v0.1.8
+chrono-judge-filemap chrono-harness/chrono-harness-judge-filemap v0.1.18
+chrono-judge-mixed chrono-harness/chrono-harness-judge-mixed v0.1.11
+chrono-judge-projects chrono-harness/chrono-harness-judge-projects v0.1.25
+chrono-judge-registration chrono-harness/chrono-harness-judge-registration v0.1.43
+chrono-judge-routes chrono-harness/chrono-harness-judge-routes v0.1.14
+chrono-judge-workflow chrono-harness/chrono-harness-judge-workflow v0.1.16-alpha.1
+chrono-pr chrono-harness/chrono-harness-pr v0.1.30
 chrono-test-git chrono-harness/chrono-harness-test-git pinned
 chrono-test-git-profile chrono-harness/chrono-harness-test-git pinned
-chrono-worktree chrono-harness/chrono-harness-worktree pinned
+chrono-worktree chrono-harness/chrono-harness-worktree v0.1.27
 TOOLS
 # An explicit mise argument installs the requested release even when a matching prerelease is cached.
 if [ "$#" -gt 0 ]; then mise -C "$work" install "$@"; fi

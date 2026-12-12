@@ -1,3 +1,4 @@
+//! The cost judge reports costs for affected declarations, retaining unmeasured values for the consumer.
 //! Explicit declared costs for the already-selected FILEMAP impact. No cost inference.
 #[cfg(not(verus_keep_ghost))]
 use verus_builtin_macros::verus;

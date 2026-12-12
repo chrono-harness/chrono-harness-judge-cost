@@ -30,6 +30,20 @@ pub fn in_window(previous_end: u64, start: u64, end: u64, limit: u64) -> (fits: 
     previous_end <= start && start <= end && end <= limit
 }
 
+pub fn attempt_permitted(start: u64, at: u64, budget: u64) -> (ok: bool)
+    ensures ok == (start <= at && at - start < budget),
+{
+    start <= at && at - start < budget
+}
+
+pub fn measured_cost(start: u64, end: u64, succeeded: bool) -> (cost: Option<u64>)
+    ensures
+        cost.is_some() == (succeeded && start < end),
+        cost.is_some() ==> cost.unwrap() + start == end,
+{
+    if succeeded && start < end { Some(end - start) } else { None }
+}
+
 /// Read one extra byte so exactly 64 MiB is distinguishable from truncated input.
 pub fn read_report_bytes<R>(read: R) -> (out: Result<Vec<u8>, String>)
     where R: FnOnce(u64) -> Result<Vec<u8>, String>,
@@ -130,6 +144,8 @@ pub fn write_report(input: impl Read, mut output: impl Write) -> Result<(), Stri
 struct Sample {
     source: String,
     workload: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fact: Option<String>,
     start_ms: u64,
     end_ms: u64,
     // A missing outcome must not silently become a success.
@@ -151,6 +167,15 @@ struct Window {
 }
 
 #[cfg(not(verus_keep_ghost))]
+#[derive(Serialize)]
+struct Evidence<'a> {
+    #[serde(skip)]
+    first_ms: u64,
+    cost_ms: Option<u64>,
+    sources: Vec<&'a str>,
+}
+
+#[cfg(not(verus_keep_ghost))]
 fn summarize(window: Window) -> serde_json::Value {
     use serde_json::json;
     use std::collections::{BTreeMap, BTreeSet};
@@ -164,6 +189,7 @@ fn summarize(window: Window) -> serde_json::Value {
     let mut previous = window.start_ms;
     let mut sources = BTreeSet::new();
     let mut errors = BTreeMap::new();
+    let mut evidence = BTreeMap::new();
     let (mut cpu, mut io, mut peak) = (Some(0u64), Some(0u64), Some(0u64));
     for (index, sample) in window.samples.iter().enumerate() {
         let unknown = |reason: &str| {
@@ -180,6 +206,16 @@ fn summarize(window: Window) -> serde_json::Value {
         if !in_window(previous, sample.start_ms, sample.end_ms, window.end_ms) {
             return unknown("interval");
         }
+        if window
+            .budget_ms
+            .is_some_and(|limit| !attempt_permitted(window.start_ms, sample.start_ms, limit))
+        {
+            return unknown("budget exhausted");
+        }
+        let fact = sample.fact.as_deref().unwrap_or(&window.workload);
+        if fact.trim().is_empty() {
+            return unknown("fact");
+        }
         previous = sample.end_ms;
         match &sample.error {
             serde_json::Value::Null => (),
@@ -188,6 +224,13 @@ fn summarize(window: Window) -> serde_json::Value {
             }
             _ => return unknown("outcome"),
         }
+        let item = evidence.entry(fact).or_insert_with(|| Evidence {
+            first_ms: sample.start_ms,
+            cost_ms: None,
+            sources: Vec::new(),
+        });
+        item.sources.push(&sample.source);
+        item.cost_ms = measured_cost(item.first_ms, sample.end_ms, sample.error.is_null());
         for (total, value) in [(&mut cpu, sample.cpu_ms), (&mut io, sample.io_bytes)] {
             *total = match total.zip(value) {
                 Some((sum, n)) => match sum.checked_add(n) {
@@ -203,6 +246,8 @@ fn summarize(window: Window) -> serde_json::Value {
         "status":"comparable", "workload":window.workload, "samples":window.samples,
         "start_ms":window.start_ms, "end_ms":window.end_ms, "elapsed_ms":elapsed,
         "budget_ms":window.budget_ms, "remaining_ms":window.budget_ms.map(|b| remaining(b, elapsed)),
+        "overrun_ms":window.budget_ms.map(|b| remaining(elapsed, b)),
+        "evidence":evidence,
         "attempts":window.samples.len(), "errors":errors,
         "cpu_ms":cpu, "peak_rss_bytes":peak, "io_bytes":io
     })

@@ -51,11 +51,15 @@ use vstd::vpanic as panic;
 #[cfg(not(verus_keep_ghost))]
 use chrono_judge_cost::model_fields;
 #[cfg(not(verus_keep_ghost))]
-use chrono_judge_cost::report::{direct_window, in_window, read_report_bytes, remaining};
+use chrono_judge_cost::report::{
+    attempt_permitted, direct_window, in_window, measured_cost, read_report_bytes, remaining,
+};
 #[cfg(verus_keep_ghost)]
 use policy::cost_model::model_fields;
 #[cfg(verus_keep_ghost)]
-use policy::report::{direct_window, in_window, read_report_bytes, remaining};
+use policy::report::{
+    attempt_permitted, direct_window, in_window, measured_cost, read_report_bytes, remaining,
+};
 
 #[path = "../../../.chrono-harness/ci/roadmap.rs"]
 mod roadmap;
@@ -84,6 +88,58 @@ mod measurement_tests {
                  "error":null, "cpu_ms":2, "io_bytes":11, "peak_rss_bytes":29}
             ]
         })
+    }
+
+    #[test]
+    fn observed_cost_is_bound_to_the_fact_and_all_retry_sources() {
+        let mut input = retries();
+        let report = observe(input.clone());
+        assert_eq!(
+            report["evidence"]["read@one"],
+            json!({
+                "cost_ms":60, "sources":["receipt/1","receipt/2"]
+            })
+        );
+        input["samples"][0]["fact"] = "availability".into();
+        input["samples"][1]["fact"] = "validity".into();
+        let report = observe(input.clone());
+        assert_eq!(report["remaining_ms"], 20);
+        assert_eq!(
+            report["evidence"]["availability"],
+            json!({
+                "cost_ms":null, "sources":["receipt/1"]
+            })
+        );
+        assert_eq!(
+            report["evidence"]["validity"],
+            json!({
+                "cost_ms":20, "sources":["receipt/2"]
+            })
+        );
+        input["samples"][1]["start_ms"] = 170.into();
+        assert!(observe(input.clone())["evidence"]["validity"]["cost_ms"].is_null());
+        input["samples"][1]["fact"] = " ".into();
+        assert_eq!(observe(input)["reason"], "fact");
+    }
+
+    #[test]
+    fn closed_window_refuses_new_work_and_keeps_actual_overrun() {
+        let mut input = retries();
+        input["budget_ms"] = 60.into();
+        let report = observe(input.clone());
+        assert_eq!(report["remaining_ms"], 0);
+        assert_eq!(report["overrun_ms"], 20);
+        assert_eq!(report["elapsed_ms"], 80);
+        input["budget_ms"] = 50.into();
+        let report = observe(input.clone());
+        assert_eq!(report["status"], "unknown");
+        assert_eq!(report["reason"], "budget exhausted");
+        assert_eq!(report["source"], "receipt/2");
+        assert!(report.get("evidence").is_none());
+        input["budget_ms"] = Value::Null;
+        let report = observe(input);
+        assert!(report["remaining_ms"].is_null());
+        assert!(report["overrun_ms"].is_null());
     }
 
     #[test]
@@ -171,6 +227,14 @@ fn serial_window_boundaries() {
     expect(remaining(10, 8) == 2);
     expect(remaining(10, 10) == 0);
     expect(remaining(10, u64::MAX) == 0);
+    expect(attempt_permitted(20, 24, 5));
+    expect(!attempt_permitted(20, 25, 5));
+    expect(!attempt_permitted(20, 19, 5));
+    expect(!attempt_permitted(20, 20, 0));
+    expect(attempt_permitted(u64::MAX, u64::MAX, 1));
+    expect(measured_cost(110, 170, true).unwrap() == 60);
+    expect(measured_cost(110, 170, false).is_none());
+    expect(measured_cost(110, 110, true).is_none());
 }
 
 #[cfg(verus_keep_ghost)]

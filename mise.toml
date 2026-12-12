@@ -1,6 +1,6 @@
 [tools."http:chrono-judge-cost"]
-version = "0.1.9"
+version = "0.1.10"
 bin = "chrono-judge-cost"
 [tools."http:chrono-judge-cost".platforms]
-linux-x64 = { url = "https://github.com/chrono-harness/chrono-harness-judge-cost/releases/download/v0.1.9/chrono-judge-cost-linux-x86_64", checksum = "sha256:3f2d50697407e9ae462bab23810c3b585e6eab702f055e2ce2b0b96e6a53438e" }
-macos-arm64 = { url = "https://github.com/chrono-harness/chrono-harness-judge-cost/releases/download/v0.1.9/chrono-judge-cost-macos-aarch64", checksum = "sha256:cfa7585050ff07dd7202ad9739c62002c115e69efe787e9cc69eeade0cd3e8ed" }
+linux-x64 = { url = "https://github.com/chrono-harness/chrono-harness-judge-cost/releases/download/v0.1.10/chrono-judge-cost-linux-x86_64", checksum = "sha256:36a254d535df759b2fcbca361925d2bc73faa64015da5d205e414596842b23f3" }
+macos-arm64 = { url = "https://github.com/chrono-harness/chrono-harness-judge-cost/releases/download/v0.1.10/chrono-judge-cost-macos-aarch64", checksum = "sha256:714e96b85869ec4275e18264ea6ec09911a3c07b61c1e12ebde643e423eb5a2c" }

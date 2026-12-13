@@ -63,7 +63,7 @@
     {
       "command": "chrono-judge-mixed",
       "repository": "chrono-harness/chrono-harness-judge-mixed",
-      "selector": "v0.1.13-alpha.1"
+      "selector": "v0.1.13"
     },
     {
       "command": "chrono-judge-projects",

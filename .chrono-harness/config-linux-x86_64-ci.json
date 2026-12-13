@@ -4,8 +4,8 @@
   "enforcement": "enabled",
   "runner": {
     "path": ".chrono-harness/bin/chrono-harness",
-    "version": "0.1.45",
-    "sha256": "8a26f7842cbf48d80b27d60bbb05b399a8ce50d5e0e95379cb84770f87f15953"
+    "version": "0.1.47",
+    "sha256": "a7cf6f9a2a031dab07ecbd8d0d9b88e6bf16b96f4a12822200dcae0d8a2a3407"
   },
   "registries": {
     "judges": ".chrono-harness/judges-linux-x86_64.json",
@@ -131,7 +131,7 @@
         "id": "chrono-harness",
         "location": ".chrono-harness/bin/chrono-harness",
         "presence": "present",
-        "sha256": "8a26f7842cbf48d80b27d60bbb05b399a8ce50d5e0e95379cb84770f87f15953"
+        "sha256": "a7cf6f9a2a031dab07ecbd8d0d9b88e6bf16b96f4a12822200dcae0d8a2a3407"
       },
       {
         "id": "git-executable",
@@ -143,7 +143,7 @@
         "id": "chrono-worktree",
         "location": ".chrono-harness/bin/chrono-worktree",
         "presence": "present",
-        "sha256": "9261d8488283cb246066b5f8715f330ff70f15b6cbf23c6fd7dbdab7b70f04c4"
+        "sha256": "c763af8db7247fed69918916ce5ff0d3c7005f46f378727bfae9d55caacddb64"
       },
       {
         "id": "chrono-inputs",
@@ -161,7 +161,7 @@
         "id": "chrono-ci",
         "location": ".chrono-harness/bin/chrono-ci",
         "presence": "present",
-        "sha256": "9e9584bb5c5ceea22e0aa3abeda6d46d0a4ebc589205f05c7be3083e25329193"
+        "sha256": "438782a9baa6ae5ad6634c8128cd452d4ba19d3a8bc6fcb0cc2cf4b19a2368d4"
       },
       {
         "id": "chrono-judge-ci",
@@ -1107,7 +1107,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": "chrono-harness 0.1.45"
+      "expected_version": "chrono-harness 0.1.47"
     },
     {
       "id": "git",
@@ -1125,7 +1125,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": "chrono-worktree 0.1.30"
+      "expected_version": "chrono-worktree 0.1.31"
     },
     {
       "id": "chrono-inputs",
@@ -1152,7 +1152,7 @@
       "version_argv": [
         "--version"
       ],
-      "expected_version": "chrono-ci 0.1.37"
+      "expected_version": "chrono-ci 0.1.39"
     },
     {
       "id": "chrono-judge-ci",

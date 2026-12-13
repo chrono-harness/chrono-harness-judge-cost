@@ -14,8 +14,8 @@ workflows:
         - 'chrono-harness/chrono-harness-judge-projects@8c9339d0c984f80745b926c1cb3af8c671ee5d9a'
         - 'chrono-harness/chrono-harness-judge-registration@72fd5d590486e5092f461a4b55d04a0c96f82d95'
         - 'chrono-harness/chrono-harness-judge-routes@0135512d165d05066f18c664adb8c241ff452f43'
-        - 'chrono-harness/chrono-harness-runner@4bf6bf7edbba00b85014ccf2b3bd9cf4c1d431f6'
-        - 'chrono-harness/chrono-harness-worktree@c72925b1bec9102903d6fa5762777154b545c4ac'
+        - 'chrono-harness/chrono-harness-runner@0d955c2ec320d1dc840b9294076aedaa1ff9e5e5'
+        - 'chrono-harness/chrono-harness-worktree@55693b696dff3499de6a1f37e065e12d4c83f3b5'
     '.github/workflows/dependabot-auto-merge.yml': []
     '.github/workflows/issue-roadmap.yml':
         - 'actions/checkout@v7.0.1'
@@ -122,16 +122,16 @@ dependencies:
         repo_id: 1467651283
         uses:
             - 'carlosperate/download-file-action@7021d227a45dcf2f828612344b03f6f09a4f7cad'
-    'chrono-harness/chrono-harness-runner@4bf6bf7edbba00b85014ccf2b3bd9cf4c1d431f6':
+    'chrono-harness/chrono-harness-runner@0d955c2ec320d1dc840b9294076aedaa1ff9e5e5':
         ref: 'component-actions/stable'
-        commit: 'sha1-4bf6bf7edbba00b85014ccf2b3bd9cf4c1d431f6'
+        commit: 'sha1-0d955c2ec320d1dc840b9294076aedaa1ff9e5e5'
         owner_id: 359866493
         repo_id: 1467619463
         uses:
             - 'carlosperate/download-file-action@7021d227a45dcf2f828612344b03f6f09a4f7cad'
-    'chrono-harness/chrono-harness-worktree@c72925b1bec9102903d6fa5762777154b545c4ac':
+    'chrono-harness/chrono-harness-worktree@55693b696dff3499de6a1f37e065e12d4c83f3b5':
         ref: 'component-actions/stable'
-        commit: 'sha1-c72925b1bec9102903d6fa5762777154b545c4ac'
+        commit: 'sha1-55693b696dff3499de6a1f37e065e12d4c83f3b5'
         owner_id: 359866493
         repo_id: 1467653678
         uses:

@@ -8,7 +8,7 @@
     {
       "command": "chrono-ci",
       "repository": "chrono-harness/chrono-harness-ci",
-      "selector": "v0.1.37"
+      "selector": "v0.1.39"
     },
     {
       "command": "chrono-diagnostics",
@@ -23,7 +23,7 @@
     {
       "command": "chrono-harness",
       "repository": "chrono-harness/chrono-harness-runner",
-      "selector": "v0.1.45"
+      "selector": "v0.1.47"
     },
     {
       "command": "chrono-host-bootstrap",
@@ -103,7 +103,7 @@
     {
       "command": "chrono-worktree",
       "repository": "chrono-harness/chrono-harness-worktree",
-      "selector": "v0.1.30"
+      "selector": "v0.1.31"
     }
   ],
   "selection": "receipt",

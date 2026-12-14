@@ -16,6 +16,8 @@
 
 产品位于 [`crates/judge-cost`](../crates/judge-cost)。原生测试位于 [`crates/judge-cost-tests`](../crates/judge-cost-tests)。在仓库根目录运行 `mise exec -- ./check.sh` 执行本仓的检查。
 
+工作树和 CI 需要 Git 2.36 引入的 `git worktree list --porcelain -z`。检查入口使用 Bash 数组和内建命令，macOS 的 Bash 3.2 支持这些语法。原生测试锁定的 `sha2 0.11.3` 要求 Rust 1.88 或更新版本。Verus 验证使用登记工具链及其编译产物协议。SDK 和系统库由当前工具链在构建时解析。
+
 要切换项目语言，在干净的工作区运行以下命令选择英文或简体中文。将生成文件和答案一起提交。
 
 ```sh

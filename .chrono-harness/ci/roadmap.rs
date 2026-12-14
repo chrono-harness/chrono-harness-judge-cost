@@ -43,9 +43,9 @@ pub fn deployed_tool_installer() -> (source: &'static str) {
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "8ad8bfb0003a9c1a006e1898c6a5e0bfebb929a94f763e0f01dc272d0260efe3"@),
+    ensures accepted == (digest@ == "d3befbee804f2d71bc636825032e1d42bb3ef11341c4f249c3793ce3fe1c508c"@),
 {
-    *digest == "8ad8bfb0003a9c1a006e1898c6a5e0bfebb929a94f763e0f01dc272d0260efe3".to_string()
+    *digest == "d3befbee804f2d71bc636825032e1d42bb3ef11341c4f249c3793ce3fe1c508c".to_string()
 }
 
 pub fn deployed_roadmap() -> (&'static str, &'static str) {

@@ -46,7 +46,7 @@
 
   {"requirement":"judge-cost/resource-consumption-evidence","criterion":"b1420632cdc7b3601469f14ea1c540ae2a3977a5","kind":"host","path":".chrono-harness/ci/check.json","owner":"host"},
   {"requirement":"judge-cost/resource-consumption-evidence","criterion":"b1420632cdc7b3601469f14ea1c540ae2a3977a5","kind":"host","path":".github/workflows/check.yml","owner":"host"},
-  {"requirement":"judge-cost/resource-consumption-evidence","criterion":"b1420632cdc7b3601469f14ea1c540ae2a3977a5","kind":"rule","rule":"artifact.results","repository":"chrono-harness/chrono-harness-instructions","sha256":"075f32457917e4fe5c461d9ac8f042a691bee56e0aded4b44fc78b61514caf29"},
+  {"requirement":"judge-cost/resource-consumption-evidence","criterion":"b1420632cdc7b3601469f14ea1c540ae2a3977a5","kind":"rule","rule":"artifact.results","repository":"chrono-harness/chrono-harness-instructions","sha256":"45ffa40695ded998be08f27a8bb8e05555d772dec391cb3e13f6e17e49f57ebb"},
 
   {"requirement":"judge-cost/resource-consumption-evidence","criterion":"14528587b0b7a738d2b2c30d0dade9c801878cc4","kind":"host","path":".github/workflows/release.yml","owner":"host"},
   {"requirement":"judge-cost/resource-consumption-evidence","criterion":"14528587b0b7a738d2b2c30d0dade9c801878cc4","kind":"rule","rule":"registry.explicit","repository":"chrono-harness/chrono-harness-instructions","sha256":"ea2e2e7aa4c70517b9de13c1ac03aab147df7976a36831de888096b0f45dae87"},

@@ -356,6 +356,43 @@
       }
     },
     {
+      "path": ".chrono-harness/setup-maintenance.sh",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "program",
+        "roots": [
+          {
+            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
+            "operation": "verify.judge-cost-tests"
+          }
+        ]
+      }
+    },
+    {
+      "path": ".chrono-harness/maintenance-worker.toml",
+      "owner": "host",
+      "surface": "product",
+      "cost": "unmeasured",
+      "edges": [
+        {
+          "kind": "test-execution",
+          "to": "test:judge-cost-tests"
+        }
+      ],
+      "verification": {
+        "role": "data",
+        "roots": []
+      }
+    },
+    {
       "path": ".chrono-harness/config-linux-x86_64-ci.json",
       "owner": "host",
       "surface": "judge-policy",

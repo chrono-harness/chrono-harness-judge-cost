@@ -39,13 +39,13 @@ pub fn deployed_ci_installer() -> &'static str {
 }
 
 pub fn deployed_tool_installer() -> (source: &'static str) {
-    concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json"))
+    concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json"), "\0", include_str!("../setup-maintenance.sh"))
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "b6558e0a8035c5b10264373d0089a44639276cbc6c5b8878290ae75e9212bcae"@),
+    ensures accepted == (digest@ == "544a714c8bd995aba8f8579cbb83dceb01b2f4ec39c8de45b1a10cad15876756"@),
 {
-    *digest == "b6558e0a8035c5b10264373d0089a44639276cbc6c5b8878290ae75e9212bcae".to_string()
+    *digest == "544a714c8bd995aba8f8579cbb83dceb01b2f4ec39c8de45b1a10cad15876756".to_string()
 }
 
 pub fn deployed_roadmap() -> (&'static str, &'static str) {

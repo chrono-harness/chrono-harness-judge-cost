@@ -1,0 +1,86 @@
+{
+  "schema": 2,
+  "repository": "chrono-harness/chrono-harness-judge-cost",
+  "requirements": [
+    {
+      "id": "judge-cost/measurement-window",
+      "title": "按同一工作量和串行窗口比较实际成本",
+      "behavior": "window-v1 按原始毫秒预算和来源明确的实际尝试报告窗口时延、剩余额度、错误次数与资源。声明成本不作为测量输入。",
+      "acceptance": [
+        "每个实际尝试保留来源与时间，错误按类别计数，重试及等待都消耗同一窗口的时间。预算未知时剩余额度为 null。",
+        "CPU 毫秒和 IO 字节各自相加，峰值驻留内存取最大字节数。缺测坐标为 null。",
+        "工作量不一致、缺样、重复来源、越界、重叠和溢出返回 unknown 及诊断，不发布局部合计。",
+        "每个事实的取证成本按首次尝试开始到末次成功结束的毫秒数给出，并保留全部原件定位。末次失败或耗时不足计时精度时成本为 null。已开始的尝试可报告超额时间，预算到期后开始的新尝试使本轮结果未知。"
+      ],
+      "requires": [],
+      "evidence": ["https://github.com/chrono-harness/chrono-harness-judge-cost/issues/137"]
+    },
+    {
+      "id": "judge-cost/change-cost-report",
+      "title": "报告变更成本和实际执行",
+      "behavior": "在固定基线与候选上列出变更文件、受影响项目、选中测试、退役测试的成本来源。声明成本与实际测量分别给出。",
+      "acceptance": [
+        "CPU 时间、墙钟时间、峰值内存和 IO 字节各有单位。输入未知时明确标记，含未知项的总估计注明不完整，并行墙钟及峰值不直接相加。",
+        "判官及测试分别显示 selected、executed、blocked 或 retired。缺生产者输出时保留 null、来源和未决原因，单有 selected 不能形成通过结果。"
+      ],
+      "details": "报告将 schema_version、status、base、candidate、candidate_tree、context_digest、registry_digest 连同 executables、tools、environment、effective_inputs、parity、delta、impact、judges、tests、findings、costs 绑定到同次执行。每个可执行物保存 path、sha256、version；未观察版本可为 null 并注明原因。executable_index 引用实际进程观察。effective_inputs 固定两端 ID、值摘要及来源。没有成对比较时 parity.status=unestablished、compared_report=null。declared_before、declared_after、affected_tests、retired_tests 和 unknown 保留各自来源。measured 记录工具、样本和时间窗口。configured-judges 范围中缺失、冲突或 null 的生产值在 unresolved 逐 JSON pointer 解释，sources 指向原响应。缺部分有效响应时标明 findings 不完整，完全缺失则为 null。原件过期后报告缺证。",
+      "requires": []
+    },
+    {
+      "id": "judge-cost/cost-record-provenance",
+      "title": "将影响成本关联到原登记",
+      "behavior": "用基线和候选各自的原登记解释影响目标，为每个选中成员保留其 owner、成本引用及来源。",
+      "acceptance": [
+        "修改成本引用后可分辨两端的值，删除成员仍能核对旧成本。无关成员不会进入本次成本报告。"
+      ],
+      "requires": [
+        "judge-filemap/impact-result-witnesses",
+        "judge-cost/change-cost-report",
+        "judge-cost/resource-consumption-evidence"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/12"
+      ]
+    },
+    {
+      "id": "judge-cost/resource-consumption-evidence",
+      "title": "核实资源、产物与实际消费",
+      "behavior": "按登记的生产者、原件和使用方追溯构建、下载、执行、上传及收集成本。宿主可在预备输入的短检查中选用 retained-reference/v2。",
+      "acceptance": [
+        "固定引用绑定原件路径、SHA-256 和上传映射。对报告元数据及原始 stdout、stderr 执行累计字节限制，拒绝缺失、篡改、越界、链接、重复内联或引用链。",
+        "release 配方登记 verification_consumers 后，引用的资产必须唯一并恰好对应 needs。已有发布前置但缺少消费说明时输出 W_RELEASE_CONSUMPTION_UNVERIFIED。"
+      ],
+      "details": "chrono-check-reference/v1 记录独立保留的 chrono-check-report/v2 原件。只在支持的短检查配置采用 retained-reference/v2；省略时内联，显式 null、未知值、retained-reference/v1 或不匹配的 profile 在派发前拒绝。stdout 和 stderr 各自以原字节、路径与 SHA-256 引用，收集者从 stdout 解码响应并保留原始业务失败。report_bytes 覆盖元数据及两路输出累计字节。成本调查分别注明构建、测试、bootstrap、缓存传输、排队与证据处理。显示未知峰值、字节与计费，复用的作业不能凭新 job ID 算作重跑。",
+      "requires": []
+    },
+    {
+      "id": "judge-cost/unknown-costs",
+      "title": "保留未知的成本",
+      "behavior": "遇到全部成本均未测量的变更，显式列出未知项，报告有界的成本告警。",
+      "acceptance": [
+        "结果包含 W_COST_UNKNOWN 与各项 unknown。没有测量的 CPU、耗时、内存及 IO 不写为 0。"
+      ],
+      "requires": [
+        "judge-cost/cost-record-provenance"
+      ],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/12",
+        "https://github.com/chrono-harness/chrono-harness-example/actions/runs/45385225764",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/12#issuecomment-7126442312"
+      ]
+    }
+  ],
+  "deliveries": [
+    {
+      "requirement": "judge-cost/measurement-window",
+      "tag": "v0.1.10",
+      "change": "added",
+      "state": "ready",
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/137",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/pull/139",
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/actions/runs/48997619457"
+      ]
+    }
+  ]
+}

@@ -247,7 +247,7 @@ struct Evidence<'a> {
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary d660c8678635e526eff4b18ab1a9269dde1d983c2c4001c446eca5e8777abd34 Decodes native sample fields and projects BTreeSet insertion, grouped BTreeMap entries and verified measurements into JSON.
+// verus-boundary 197f3d9599db0dafa868c6afc6c5026709febc5ed26ba04f49dd7a24a7c25391 Decodes native sample fields and projects BTreeSet insertion, grouped BTreeMap entries and verified measurements into JSON.
 fn summarize(window: Window) -> serde_json::Value {
     use serde_json::json;
     use std::collections::{BTreeMap, BTreeSet};
@@ -273,9 +273,9 @@ fn summarize(window: Window) -> serde_json::Value {
             !window.workload.trim().is_empty() && sample.workload == window.workload,
             !sample.source.trim().is_empty() && sources.insert(&sample.source),
             in_window(previous, sample.start_ms, sample.end_ms, window.end_ms),
-            window.budget_ms.is_none_or(|limit| {
-                attempt_permitted(window.start_ms, sample.start_ms, limit)
-            }),
+            window
+                .budget_ms
+                .is_none_or(|limit| attempt_permitted(window.start_ms, sample.start_ms, limit)),
             !fact.trim().is_empty(),
             sample.error.is_null() || error.is_some(),
         ) {

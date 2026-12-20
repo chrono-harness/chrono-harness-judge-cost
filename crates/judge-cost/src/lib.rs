@@ -64,6 +64,7 @@ pub struct FilemapImpact<D> {
 type DeclaredCost<'a> = policy::DeclaredCost<policy::ModelReference<'a, Value>>;
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 29a6791f0951dea5f93110082e713337f870b2b4eefe3b24b7c1f046f7fab16b Reads the native FILEMAP and supplies the BTreeMap lookup, string encoding and sorting callbacks to resolve_declaration.
 fn entry<'a>(
     r: &'a CostRegistry,
     node: &str,
@@ -89,6 +90,7 @@ fn entry<'a>(
 
 /// Declaration-only report over FILEMAP's existing impact. No operations or resource measurement.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary faa6d9ef6d9a45d6b5133e681e80ac20b760b20887c28e107b6bb5ad928e66a8 Encodes the cost document with serde_json and returns the serializer error to the caller.
 pub fn produce<D: ChangedFile>(
     base: &CostRegistry,
     candidate: &CostRegistry,
@@ -102,6 +104,7 @@ type CostEntries<'a> = policy::Entries<DeclaredCost<'a>, Value>;
 #[cfg(not(verus_keep_ghost))]
 type Declared<'a> = BTreeMap<String, Option<DeclaredCost<'a>>>;
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary b85c8d267ef1909cd4752ede97e16604e07469acda7cbf43aae30785150ca22c Borrows fields from the deserialized FILEMAP impact and passes its maps to the verified document constructor.
 fn document<'a, 'r, D>(
     entries: &'a CostEntries<'r>,
     impact: &'a FilemapImpact<D>,
@@ -117,6 +120,7 @@ fn document<'a, 'r, D>(
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary d8b87adecb85bf847eb3978101a2196b73cc53999273ea60044e313d697d44b1 Adapts native registry lookup and JSON null checks to the verified collection, endpoint and unknown-entry callbacks.
 fn collect_costs<'a, D: ChangedFile>(
     base: &'a CostRegistry,
     candidate: &'a CostRegistry,

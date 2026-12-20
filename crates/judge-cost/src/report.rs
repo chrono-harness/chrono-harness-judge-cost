@@ -44,6 +44,74 @@ pub fn measured_cost(start: u64, end: u64, succeeded: bool) -> (cost: Option<u64
     if succeeded && start < end { Some(end - start) } else { None }
 }
 
+fn window_duration(start: u64, end: u64, count: usize) -> (result: Result<u64, &'static str>)
+    ensures
+        match result {
+            Ok(elapsed) => count > 0 && start + elapsed == end,
+            Err(reason) => if end < start { reason@ == "window"@ }
+                else { count == 0 && reason@ == "no samples"@ },
+        },
+{
+    if end < start { Err("window") }
+    else if count == 0 { Err("no samples") }
+    else { Ok(end - start) }
+}
+
+// The wire format exposes the first rejection, even when several fields are invalid.
+fn check_sample(
+    workload: bool, source: bool, interval: bool, budget: bool, fact: bool, outcome: bool,
+) -> (result: Result<(), &'static str>)
+    ensures
+        result.is_ok() == (workload && source && interval && budget && fact && outcome),
+        result.is_err() ==> result.unwrap_err()@ == (
+            if !workload { "workload"@ }
+            else if !source { "source"@ }
+            else if !interval { "interval"@ }
+            else if !budget { "budget exhausted"@ }
+            else if !fact { "fact"@ }
+            else { "outcome"@ }
+        ),
+{
+    if !workload { Err("workload") }
+    else if !source { Err("source") }
+    else if !interval { Err("interval") }
+    else if !budget { Err("budget exhausted") }
+    else if !fact { Err("fact") }
+    else if !outcome { Err("outcome") }
+    else { Ok(()) }
+}
+
+fn accumulate(total: Option<u64>, value: Option<u64>) -> (result: Result<Option<u64>, &'static str>)
+    ensures
+        match (total, value) {
+            (Some(a), Some(b)) => match result {
+                Ok(sum) => sum.is_some() && sum.unwrap() == a + b,
+                Err(reason) => a + b > u64::MAX && reason@ == "overflow"@,
+            },
+            _ => result == Ok::<Option<u64>, &'static str>(None),
+        },
+{
+    match (total, value) {
+        (Some(a), Some(b)) => {
+            if b > u64::MAX - a { Err("overflow") } else { Ok(Some(a + b)) }
+        }
+        _ => Ok(None),
+    }
+}
+
+fn measured_peak(previous: Option<u64>, value: Option<u64>) -> (result: Option<u64>)
+    ensures
+        match (previous, value) {
+            (Some(a), Some(b)) => result == Some(if a > b { a } else { b }),
+            _ => result.is_none(),
+        },
+{
+    match (previous, value) {
+        (Some(a), Some(b)) => Some(if a > b { a } else { b }),
+        _ => None,
+    }
+}
+
 /// Read one extra byte so exactly 64 MiB is distinguishable from truncated input.
 pub fn read_report_bytes<R>(read: R) -> (out: Result<Vec<u8>, String>)
     where R: FnOnce(u64) -> Result<Vec<u8>, String>,
@@ -105,6 +173,7 @@ struct Input {
 
 /// Use a native file writer so a read-only destination reports its OS write error.
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary b9c8314dcf8c7ab2e38ae80a3ed9231d10b7564690dda24642c0cb82d9bf72dd Clones the caller's OS descriptor and hands its buffered writer to the report encoder.
 pub fn write_report_to_fd(input: impl Read, output: impl AsFd) -> Result<(), String> {
     let fd = output
         .as_fd()
@@ -114,6 +183,7 @@ pub fn write_report_to_fd(input: impl Read, output: impl AsFd) -> Result<(), Str
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 00c0378d86d2cee9855af9a9240b34ffb703c04217690080bb83102f05ea6cf4 Supplies the platform Read implementation to the verified bounded reader.
 fn read_bytes(input: impl Read) -> Result<Vec<u8>, String> {
     read_report_bytes(|limit| {
         let mut bytes = Vec::new();
@@ -126,6 +196,7 @@ fn read_bytes(input: impl Read) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary b768519cd7352d144ca0eeeb52358561a9353a1249575d05ee7d42d4c0f5986b Deserializes the input and emits the canonical serde_json value to an external writer.
 pub fn write_report(input: impl Read, mut output: impl Write) -> Result<(), String> {
     let bytes = read_bytes(input)?;
     let query: Input = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
@@ -176,16 +247,15 @@ struct Evidence<'a> {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 197f3d9599db0dafa868c6afc6c5026709febc5ed26ba04f49dd7a24a7c25391 Decodes native sample fields and projects BTreeSet insertion, grouped BTreeMap entries and verified measurements into JSON.
 fn summarize(window: Window) -> serde_json::Value {
     use serde_json::json;
     use std::collections::{BTreeMap, BTreeSet};
 
-    let Some(elapsed) = window.end_ms.checked_sub(window.start_ms) else {
-        return json!({"status":"unknown", "reason":"window"});
+    let elapsed = match window_duration(window.start_ms, window.end_ms, window.samples.len()) {
+        Ok(ms) => ms,
+        Err(reason) => return json!({"status":"unknown", "reason":reason}),
     };
-    if window.samples.is_empty() {
-        return json!({"status":"unknown", "reason":"no samples"});
-    }
     let mut previous = window.start_ms;
     let mut sources = BTreeSet::new();
     let mut errors = BTreeMap::new();
@@ -197,32 +267,23 @@ fn summarize(window: Window) -> serde_json::Value {
                 "status":"unknown", "reason":reason, "sample_index":index, "source":sample.source
             })
         };
-        if window.workload.trim().is_empty() || sample.workload != window.workload {
-            return unknown("workload");
-        }
-        if sample.source.trim().is_empty() || !sources.insert(&sample.source) {
-            return unknown("source");
-        }
-        if !in_window(previous, sample.start_ms, sample.end_ms, window.end_ms) {
-            return unknown("interval");
-        }
-        if window
-            .budget_ms
-            .is_some_and(|limit| !attempt_permitted(window.start_ms, sample.start_ms, limit))
-        {
-            return unknown("budget exhausted");
-        }
         let fact = sample.fact.as_deref().unwrap_or(&window.workload);
-        if fact.trim().is_empty() {
-            return unknown("fact");
+        let error = sample.error.as_str().filter(|code| !code.trim().is_empty());
+        if let Err(reason) = check_sample(
+            !window.workload.trim().is_empty() && sample.workload == window.workload,
+            !sample.source.trim().is_empty() && sources.insert(&sample.source),
+            in_window(previous, sample.start_ms, sample.end_ms, window.end_ms),
+            window
+                .budget_ms
+                .is_none_or(|limit| attempt_permitted(window.start_ms, sample.start_ms, limit)),
+            !fact.trim().is_empty(),
+            sample.error.is_null() || error.is_some(),
+        ) {
+            return unknown(reason);
         }
         previous = sample.end_ms;
-        match &sample.error {
-            serde_json::Value::Null => (),
-            serde_json::Value::String(code) if !code.trim().is_empty() => {
-                *errors.entry(code).or_insert(0usize) += 1;
-            }
-            _ => return unknown("outcome"),
+        if let Some(code) = error {
+            *errors.entry(code).or_insert(0usize) += 1;
         }
         let item = evidence.entry(fact).or_insert_with(|| Evidence {
             first_ms: sample.start_ms,
@@ -232,15 +293,12 @@ fn summarize(window: Window) -> serde_json::Value {
         item.sources.push(&sample.source);
         item.cost_ms = measured_cost(item.first_ms, sample.end_ms, sample.error.is_null());
         for (total, value) in [(&mut cpu, sample.cpu_ms), (&mut io, sample.io_bytes)] {
-            *total = match total.zip(value) {
-                Some((sum, n)) => match sum.checked_add(n) {
-                    Some(v) => Some(v),
-                    None => return unknown("overflow"),
-                },
-                None => None,
+            *total = match accumulate(*total, value) {
+                Ok(next) => next,
+                Err(reason) => return unknown(reason),
             };
         }
-        peak = peak.zip(sample.peak_rss_bytes).map(|(a, b)| a.max(b));
+        peak = measured_peak(peak, sample.peak_rss_bytes);
     }
     json!({
         "status":"comparable", "workload":window.workload, "samples":window.samples,
@@ -254,6 +312,7 @@ fn summarize(window: Window) -> serde_json::Value {
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary b9a98ffec33e193a7081d497a8fd06c700fc2284659fe21887deea9f27b20540 Reads, deserializes and writes the window through serde_json and flushes the external stream.
 pub fn write_window(input: impl Read, mut output: impl Write) -> Result<(), String> {
     let bytes = read_bytes(input)?;
     let window = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;

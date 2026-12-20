@@ -69,7 +69,9 @@ pub struct Changed {
 }
 impl ChangedFile for Changed {
     open spec fn path_text(&self) -> Seq<char> { self.path@ }
-    fn path(&self) -> &str { self.path.as_str() }
+    fn path(&self) -> (text: &str)
+        ensures text@ == self.path@,
+    { self.path.as_str() }
 }
 
 fn has_prefix(text: &str, prefix: &str) -> (found: bool)
@@ -321,12 +323,16 @@ pub trait Declaration {
 
 impl Declaration for CostFile {
     open spec fn name(&self) -> Seq<char> { self.path@ }
-    fn key(&self) -> &str { self.path.as_str() }
+    fn key(&self) -> (out: &str)
+        ensures out@ == self.path@,
+    { self.path.as_str() }
 }
 
 impl Declaration for TestCost {
     open spec fn name(&self) -> Seq<char> { self.test@ }
-    fn key(&self) -> &str { self.test.as_str() }
+    fn key(&self) -> (out: &str)
+        ensures out@ == self.test@,
+    { self.test.as_str() }
 }
 
 /// Preserve the first declaration and hence its JSON pointer at this endpoint.

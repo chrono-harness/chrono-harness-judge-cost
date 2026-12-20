@@ -28,11 +28,13 @@ use std::{
 };
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 3ab96a2db36762dd028ef31e14fa127179068144f724004e1b190e48831b43fc Writes to a host-provided stream and returns the operating system write result.
 pub fn write_diagnostic(output: &mut impl Write, message: String) -> bool {
     writeln!(output, "{message}").is_ok()
 }
 
 #[cfg(not(verus_keep_ghost))]
+// verus-boundary 4f1ddc64e43391c93f4f18e5177bd75b86210a88d7eb001da71dd476365f37f9 Reads process arguments, locks standard streams and invokes the native Unix exec interface with the verified request.
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let name = args.first().and_then(|arg| arg.to_str());

@@ -1105,10 +1105,6 @@
           {
             "path": "crates/judge-cost/src/verified_cost.rs",
             "operation": "verify.judge-cost"
-          },
-          {
-            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
-            "operation": "verify.judge-cost-tests"
           }
         ]
       }
@@ -1130,10 +1126,6 @@
           {
             "path": "crates/judge-cost/src/verified_cost.rs",
             "operation": "verify.judge-cost"
-          },
-          {
-            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
-            "operation": "verify.judge-cost-tests"
           }
         ]
       }
@@ -1167,10 +1159,6 @@
           {
             "path": "crates/judge-cost/src/verified_cost.rs",
             "operation": "verify.judge-cost"
-          },
-          {
-            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
-            "operation": "verify.judge-cost-tests"
           }
         ]
       }
@@ -1192,10 +1180,6 @@
           {
             "path": "crates/judge-cost/src/verified_cost.rs",
             "operation": "verify.judge-cost"
-          },
-          {
-            "path": "crates/judge-cost-tests/tests/verified_cost.rs",
-            "operation": "verify.judge-cost-tests"
           }
         ]
       }
@@ -1508,6 +1492,16 @@
     },
     {
       "kind": "runtime-input",
+      "from": "tool:chrono-judge-registration",
+      "to": "project:judge-cost-tests"
+    },
+    {
+      "kind": "runtime-input",
+      "from": "input:chrono-judge-registration",
+      "to": "project:judge-cost-tests"
+    },
+    {
+      "kind": "runtime-input",
       "from": "tool:verus",
       "to": "project:judge-cost-tests"
     },
@@ -1615,6 +1609,7 @@
   "execution_plans": {
     "test:judge-cost-tests": {
       "operations": [
+        "validate.judge-cost-contracts",
         "verify.judge-cost",
         "verify.judge-cost-tests",
         "judge-cost.owner-check"

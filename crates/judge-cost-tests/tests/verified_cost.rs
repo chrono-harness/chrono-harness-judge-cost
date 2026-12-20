@@ -192,6 +192,28 @@ mod measurement_tests {
     }
 
     #[test]
+    fn totals_preserve_missing_values_and_distinguish_max_from_overflow() {
+        let mut input = retries();
+        input["samples"][1]["io_bytes"] = (u64::MAX - 7).into();
+        input["samples"][0]["cpu_ms"] = Value::Null;
+        input["samples"][1]["cpu_ms"] = u64::MAX.into();
+        let report = observe(input.clone());
+        assert_eq!(report["io_bytes"], u64::MAX);
+        assert!(report["cpu_ms"].is_null());
+        input["samples"][1]["io_bytes"] = (u64::MAX - 6).into();
+        assert_eq!(observe(input.clone())["reason"], "overflow");
+        input["samples"][1]["error"] = " ".into();
+        assert_eq!(observe(input.clone())["reason"], "outcome");
+        input["samples"][1]["source"] = "receipt/1".into();
+        assert_eq!(observe(input.clone())["reason"], "source");
+        input["samples"][1]["workload"] = "other".into();
+        assert_eq!(observe(input.clone())["reason"], "workload");
+        input["samples"] = json!([]);
+        input["end_ms"] = 99.into();
+        assert_eq!(observe(input)["reason"], "window");
+    }
+
+    #[test]
     fn incompatible_attempts_never_yield_a_partial_total() {
         for (field, value, reason) in [
             ("source", json!("receipt/1"), "source"),

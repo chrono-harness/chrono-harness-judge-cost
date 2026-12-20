@@ -34,6 +34,19 @@
     "evidence": ".chrono-harness/state/integration.json"
   },
   "retirements": [],
-  "migrations": [],
+  "migrations": [
+    {
+      "from_version": 4,
+      "to_version": 5,
+      "mappings": [],
+      "reason": "Keep input locations and tool requirements. Observe executable identity at run time. No IDs change."
+    },
+    {
+      "from_version": 1,
+      "to_version": 2,
+      "mappings": [],
+      "reason": "Preserve judge IDs and ordering. Use process evidence for judge versions and digests."
+    }
+  ],
   "historical_profiles": []
 }

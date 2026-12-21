@@ -581,4 +581,29 @@ fn report_read_write_and_flush_failures_reach_the_caller() {
     assert_eq!(sink.flushes, 1);
     let report: Value = serde_json::from_slice(&sink.bytes).unwrap();
     assert_eq!(report["outputs"]["costs"]["binding"], binding);
+
+    use chrono_judge_cost::report::write_window;
+    let mut window_sink = Sink::default();
+    let window = br#"{"workload":"one","start_ms":1,"end_ms":2,"samples":[]}"#;
+    assert_eq!(
+        write_window(FailedRead, &mut window_sink).unwrap_err(),
+        "read interrupted by producer"
+    );
+    window_sink.fail_write = true;
+    assert_eq!(
+        write_window(window.as_slice(), &mut window_sink).unwrap_err(),
+        "write refused by consumer"
+    );
+    assert!(window_sink.bytes.is_empty());
+    assert_eq!(window_sink.flushes, 0);
+    window_sink.fail_write = false;
+    assert_eq!(
+        write_window(window.as_slice(), &mut window_sink).unwrap_err(),
+        "consumer flush failed"
+    );
+    assert_eq!(window_sink.flushes, 1);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&window_sink.bytes).unwrap(),
+        json!({"status":"unknown","reason":"no samples"})
+    );
 }

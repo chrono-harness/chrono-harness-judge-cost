@@ -119,6 +119,27 @@ fn measured_peak(previous: Option<u64>, value: Option<u64>) -> (result: Option<u
     }
 }
 
+fn workload_matches(expected: &str, actual: &str, nonblank: bool) -> (valid: bool)
+    ensures valid == (nonblank && expected@ == actual@),
+{
+    nonblank && expected == actual
+}
+
+fn sample_fact<'a>(workload: &'a str, supplied: Option<&'a str>) -> (fact: &'a str)
+    ensures fact == match supplied { Some(s) => s, None => workload },
+{
+    match supplied { Some(s) => s, None => workload }
+}
+
+fn valid_outcome(success: bool, code: Option<&str>, nonblank: impl Fn(&str) -> bool) -> (ok: bool)
+    requires forall|s: &str| nonblank.requires((s,)),
+    ensures if success { ok }
+        else { match code { Some(s) => nonblank.ensures((s,), ok), None => !ok } },
+{
+    if success { return true; }
+    match code { Some(s) => nonblank(s), None => false }
+}
+
 struct Reading<'a> {
     source: &'a String,
     workload_ok: bool,
@@ -560,72 +581,139 @@ fn group_attempts<'a, F>(count: usize, read: F) -> (groups: Groups<'a>)
     }
     Groups { errors, facts }
 }
+
+enum Outcome<'a> {
+    Invalid(&'static str),
+    Rejected(usize, &'static str),
+    Comparable {
+        elapsed: u64,
+        left: Option<u64>,
+        overrun: Option<u64>,
+        totals: Totals,
+        groups: Groups<'a>,
+    },
+}
+
+fn balances(budget: Option<u64>, elapsed: u64) -> (out: (Option<u64>, Option<u64>))
+    ensures match budget {
+        None => out == (None::<u64>, None::<u64>),
+        Some(b) => out.0 == Some(if b > elapsed { (b - elapsed) as u64 } else { 0 })
+            && out.1 == Some(if b < elapsed { (elapsed - b) as u64 } else { 0 }),
+    },
+{
+    match budget {
+        Some(b) => (Some(remaining(b, elapsed)), Some(remaining(elapsed, b))),
+        None => (None, None),
+    }
+}
+
+fn summarize_readings<'a, F, G>(limits: Limits, count: usize, read: F, attempt: G)
+    -> (out: Outcome<'a>)
+    where F: Fn(usize) -> Reading<'a>, G: Fn(usize) -> Attempt<'a>,
+    requires
+        vstd::laws_cmp::obeys_cmp::<&String>(), vstd::laws_cmp::obeys_cmp::<&str>(),
+        forall|i: usize| i < count ==> read.requires((i,)),
+        forall|i: usize| i < count ==> attempt.requires((i,)),
+    ensures match out {
+        Outcome::Invalid(reason) => if limits.end < limits.start { reason@ == "window"@ }
+            else { count == 0 && reason@ == "no samples"@ },
+        Outcome::Rejected(i, reason) => limits.end >= limits.start && i < count
+            && exists|rows: Seq<Reading<'a>>| rows.len() == i + 1 &&
+                #[trigger] observed(read, rows)
+                && prefix(limits, rows) == Err::<Totals, (int, Seq<char>)>((i as int, reason@)),
+        Outcome::Comparable { elapsed, left, overrun, totals, groups } => {
+            &&& count > 0 && elapsed + limits.start == limits.end
+            &&& match limits.budget {
+                None => left.is_none() && overrun.is_none(),
+                Some(b) => left == Some(if b > elapsed { (b - elapsed) as u64 } else { 0 })
+                    && overrun == Some(if b < elapsed { (elapsed - b) as u64 } else { 0 }),
+            }
+            &&& exists|rows: Seq<Reading<'a>>| rows.len() == count && #[trigger] observed(read, rows)
+                && prefix(limits, rows) == Ok::<Totals, (int, Seq<char>)>(totals)
+            &&& grouped(attempt, count as int, groups.errors@, groups.facts@)
+        },
+    },
+{
+    let elapsed = match window_duration(limits.start, limits.end, count) {
+        Ok(ms) => ms,
+        Err(reason) => return Outcome::Invalid(reason),
+    };
+    let totals = match measure(limits, count, read) {
+        Ok(totals) => totals,
+        Err((i, reason)) => return Outcome::Rejected(i, reason),
+    };
+    let groups = group_attempts(count, attempt);
+    let (left, overrun) = balances(limits.budget, elapsed);
+    Outcome::Comparable { elapsed, left, overrun, totals, groups }
+}
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary 90c084706068ca4a9173661abedf277c4ea1c253240f1e2f3f0419196d8dc63f Adapts serde fields to measure and group_attempts and encodes their results as JSON.
+// verus-boundary d4e9d34f3bacd1159bf95e8bafa1ea20a3d71bef8916d804f639c87679d7de25 Supplies serde fields and Unicode trim observations to summarize_readings and encodes the returned variant as JSON.
 fn summarize(window: Window) -> serde_json::Value {
     use serde_json::json;
-    let elapsed = match window_duration(window.start_ms, window.end_ms, window.samples.len()) {
-        Ok(ms) => ms,
-        Err(reason) => return json!({"status":"unknown", "reason":reason}),
-    };
     let limits = Limits {
         start: window.start_ms,
         end: window.end_ms,
         budget: window.budget_ms,
     };
-    let totals = match measure(limits, window.samples.len(), |i| {
-        let sample = &window.samples[i];
-        Reading {
-            source: &sample.source,
-            source_ok: !sample.source.trim().is_empty(),
-            workload_ok: !window.workload.trim().is_empty() && sample.workload == window.workload,
-            fact_ok: !sample
-                .fact
-                .as_deref()
-                .unwrap_or(&window.workload)
-                .trim()
-                .is_empty(),
-            outcome_ok: sample.error.is_null()
-                || sample
-                    .error
-                    .as_str()
-                    .is_some_and(|code| !code.trim().is_empty()),
-            start: sample.start_ms,
-            end: sample.end_ms,
-            cpu: sample.cpu_ms,
-            io: sample.io_bytes,
-            peak: sample.peak_rss_bytes,
-        }
-    }) {
-        Ok(totals) => totals,
-        Err((index, reason)) => {
-            return json!({
-                "status":"unknown", "reason":reason, "sample_index":index,
-                "source":window.samples[index].source
-            });
-        }
-    };
-    let groups = group_attempts(window.samples.len(), |i| {
-        let sample = &window.samples[i];
-        Attempt {
-            fact: sample.fact.as_deref().unwrap_or(&window.workload),
-            source: &sample.source,
-            error: sample.error.as_str(),
-            start: sample.start_ms,
-            end: sample.end_ms,
-        }
-    });
-    json!({
-        "status":"comparable", "workload":window.workload, "samples":window.samples,
-        "start_ms":window.start_ms, "end_ms":window.end_ms, "elapsed_ms":elapsed,
-        "budget_ms":window.budget_ms, "remaining_ms":window.budget_ms.map(|b| remaining(b, elapsed)),
-        "overrun_ms":window.budget_ms.map(|b| remaining(elapsed, b)),
-        "evidence":groups.facts,
-        "attempts":window.samples.len(), "errors":groups.errors,
-        "cpu_ms":totals.cpu, "peak_rss_bytes":totals.peak, "io_bytes":totals.io
-    })
+    match summarize_readings(
+        limits,
+        window.samples.len(),
+        |i| {
+            let sample = &window.samples[i];
+            Reading {
+                source: &sample.source,
+                source_ok: !sample.source.trim().is_empty(),
+                workload_ok: workload_matches(
+                    &window.workload,
+                    &sample.workload,
+                    !window.workload.trim().is_empty(),
+                ),
+                fact_ok: !sample_fact(&window.workload, sample.fact.as_deref())
+                    .trim()
+                    .is_empty(),
+                outcome_ok: valid_outcome(sample.error.is_null(), sample.error.as_str(), |code| {
+                    !code.trim().is_empty()
+                }),
+                start: sample.start_ms,
+                end: sample.end_ms,
+                cpu: sample.cpu_ms,
+                io: sample.io_bytes,
+                peak: sample.peak_rss_bytes,
+            }
+        },
+        |i| {
+            let sample = &window.samples[i];
+            Attempt {
+                fact: sample_fact(&window.workload, sample.fact.as_deref()),
+                source: &sample.source,
+                error: sample.error.as_str(),
+                start: sample.start_ms,
+                end: sample.end_ms,
+            }
+        },
+    ) {
+        Outcome::Invalid(reason) => json!({"status":"unknown", "reason":reason}),
+        Outcome::Rejected(index, reason) => json!({
+            "status":"unknown", "reason":reason, "sample_index":index,
+            "source":window.samples[index].source
+        }),
+        Outcome::Comparable {
+            elapsed,
+            left,
+            overrun,
+            totals,
+            groups,
+        } => json!({
+            "status":"comparable", "workload":window.workload, "samples":window.samples,
+            "start_ms":window.start_ms, "end_ms":window.end_ms, "elapsed_ms":elapsed,
+            "budget_ms":window.budget_ms, "remaining_ms":left, "overrun_ms":overrun,
+            "evidence":groups.facts,
+            "attempts":window.samples.len(), "errors":groups.errors,
+            "cpu_ms":totals.cpu, "peak_rss_bytes":totals.peak, "io_bytes":totals.io
+        }),
+    }
 }
 
 #[cfg(not(verus_keep_ghost))]

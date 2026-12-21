@@ -1,6 +1,8 @@
 //! Independent boundary expectations for the declared-cost Verus policy.
 #![allow(unexpected_cfgs)]
 
+#[cfg(verus_keep_ghost)]
+mod costs;
 #[path = "../../judge-cost/src/verified_cost.rs"]
 mod policy;
 #[path = "../examples/release_observation.rs"]

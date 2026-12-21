@@ -1,23 +1,37 @@
+#![allow(unexpected_cfgs)]
+#[cfg(verus_keep_ghost)]
+use super::policy::ChangedFile;
+#[cfg(not(verus_keep_ghost))]
 use chrono_judge_cost::{ChangedFile, FilemapImpact, produce};
+#[cfg(not(verus_keep_ghost))]
 use serde_json::{Value, json};
+#[cfg(not(verus_keep_ghost))]
+use verus_builtin_macros::verus;
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
 
-#[derive(serde::Deserialize)]
-struct ChangedPath {
-    path: String,
+verus! {
+#[cfg_attr(not(verus_keep_ghost), derive(serde::Deserialize))]
+pub struct ChangedPath {
+    pub path: String,
 }
 
 impl ChangedFile for ChangedPath {
-    fn path(&self) -> &str {
-        &self.path
-    }
+    open spec fn path_text(&self) -> Seq<char> { self.path@ }
+    fn path(&self) -> (out: &str)
+        ensures out@ == self.path@,
+    { self.path.as_str() }
+}
 }
 
 const FM: &str = ".chrono-harness/FILEMAP.json";
+#[cfg(not(verus_keep_ghost))]
 fn values() -> Value {
     serde_json::from_str(include_str!("fixtures/filemap-view.json")).unwrap()
 }
 
 // The FILEMAP v0.1.0-alpha.1 impact-summary output for these endpoint fixtures.
+#[cfg(not(verus_keep_ghost))]
 fn report(a: &Value, b: &Value, scenario: &str) -> Result<Value, String> {
     let samples: std::collections::BTreeMap<String, FilemapImpact<ChangedPath>> =
         serde_json::from_str(include_str!("fixtures/impact-summaries.json")).unwrap();
@@ -27,6 +41,7 @@ fn report(a: &Value, b: &Value, scenario: &str) -> Result<Value, String> {
         &samples[scenario],
     )
 }
+#[cfg(not(verus_keep_ghost))]
 fn known() -> Value {
     let mut v = values();
     let fm = v.get_mut("filemap").unwrap();
@@ -174,6 +189,24 @@ fn dangling_cost_reference_is_an_error_not_an_unknown_value() {
         report(&a, &b, "changed_model")
             .unwrap_err()
             .contains("E_COST_REFERENCE")
+    );
+}
+
+#[test]
+fn owner_error_reports_the_first_missing_model_in_sorted_order() {
+    let base = known();
+    let mut candidate = base.clone();
+    let files = candidate["filemap"]["files"].as_array_mut().unwrap();
+    files.push(json!({"path":"z", "owner":"p", "cost":"last"}));
+    files.push(json!({"path":"a", "owner":"p", "cost":"first"}));
+    assert_eq!(
+        report(&base, &candidate, "source_change").unwrap_err(),
+        "E_COST_REFERENCE: missing cost model first for file:a"
+    );
+    candidate["filemap"]["cost_models"]["first"] = base["filemap"]["cost_models"]["known"].clone();
+    assert_eq!(
+        report(&base, &candidate, "source_change").unwrap_err(),
+        "E_COST_REFERENCE: missing cost model last for file:z"
     );
 }
 

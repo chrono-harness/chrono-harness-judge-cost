@@ -30,6 +30,10 @@ use crate::model_fields;
 #[path = "report.rs"]
 pub mod report;
 
+#[cfg(verus_keep_ghost)]
+#[path = "registry.rs"]
+mod registry;
+
 verus! {
 
 pub const MAX_REPORT_BYTES: usize = 64 * 1024 * 1024;
@@ -876,6 +880,52 @@ pub fn declaration(files:&[CostFile], tests:&[TestCost],kind:CostKind,id:&str,re
     }
 }
 
+#[verifier::prophetic]
+pub open spec fn member_result<'a, V, Lookup: Fn(&'a str) -> Option<&'a V>>(
+    index: usize, file: &'a CostFile, lookup: Lookup, result: Result<ModelReference<'a, V>, String>,
+) -> bool {
+    yields_reference(CostMember::File(index, file), result)
+    && match result {
+        Ok(value) => lookup.ensures((value.reference,), Some(value.value)),
+        Err(_) => exists|id: &'a str| #[trigger] lookup.ensures((id,), None) && id@ == file.cost@,
+    }
+}
+
+#[verifier::prophetic]
+pub open spec fn member_prefix<'a, V, Lookup: Fn(&'a str) -> Option<&'a V>>(
+    files: Seq<CostFile>, ordered: Seq<(&'a str, usize)>, lookup: Lookup, values: Seq<ModelReference<'a, V>>,
+) -> bool {
+    forall|i: int| 0 <= i < values.len() ==>
+        member_result(ordered[i].1, &files[ordered[i].1 as int], lookup, Ok(#[trigger] values[i]))
+}
+
+#[verifier::prophetic]
+pub open spec fn owner_result<'a, V, Lookup, Sort>(
+    files: Seq<CostFile>, indices: Seq<usize>, label: &'static str, lookup: Lookup, sort: Sort,
+    keys: Vec<(&'a str, usize)>, ordered: Vec<(&'a str, usize)>,
+    out: Result<Option<DeclaredCost<ModelReference<'a, V>>>, String>,
+) -> bool
+    where Lookup: Fn(&'a str) -> Option<&'a V>,
+        Sort: FnOnce(Vec<(&'a str, usize)>) -> Vec<(&'a str, usize)>,
+{
+    &&& keys.len() == indices.len()
+    &&& forall|i: int| 0 <= i < keys.len() ==> (#[trigger] keys@[i]).1 == indices[i]
+        && keys@[i].0@ == files[indices[i] as int].path@
+    &&& sort.ensures((keys,), ordered)
+    &&& ordered.len() == indices.len()
+    &&& match out {
+        Ok(Some(entry)) => entry.kind == label && entry.costs.len() == ordered.len()
+            && member_prefix(files, ordered@, lookup, entry.costs@),
+        Err(error) => exists|prefix: Seq<ModelReference<'a, V>>| prefix.len() < ordered.len()
+            && #[trigger] member_prefix(files, ordered@, lookup, prefix)
+            && {
+                let index = ordered@[prefix.len() as int].1;
+                member_result(index, &files[index as int], lookup, Err(error))
+            },
+        _ => false,
+    }
+}
+
 pub fn resolve_declaration<'a, V, Lookup, Render, Sort>(
     files: &'a [CostFile],
     tests: &'a [TestCost],
@@ -923,11 +973,9 @@ pub fn resolve_declaration<'a, V, Lookup, Render, Sort>(
             Err(error) => error@ == model_error(tests@[i as int].cost@, "test:"@ + tests@[i as int].test@),
             _ => false,
         },
-        Selection::Owner(label, indices) => match out {
-            Ok(Some(entry)) => entry.kind == label && entry.costs.len() == indices.len(),
-            Err(_) => true,
-            _ => false,
-        },
+        Selection::Owner(label, indices) =>
+            exists|keys: Vec<(&'a str, usize)>, ordered: Vec<(&'a str, usize)>|
+                #[trigger] owner_result(files@, indices@, label, lookup, sort, keys, ordered, out),
     },
 {
     let (kind, costs) = match selection {
@@ -953,15 +1001,34 @@ pub fn resolve_declaration<'a, V, Lookup, Render, Sort>(
             proof { vstd::seq_lib::to_multiset_len(original@); }
             let resolve = |i: usize| -> (result: Result<ModelReference<'a, V>, String>)
                 requires i < files.len(),
-                ensures yields_reference(CostMember::File(i, &files@[i as int]), result),
+                ensures member_result(i, &files@[i as int], *&lookup, result),
             { reference(CostMember::File(i, &files[i]), registry, &lookup, &render) };
-            let costs = resolve_members(&ordered, resolve)?;
+            let costs = match resolve_members(&ordered, resolve) {
+                Ok(costs) => costs,
+                Err(error) => {
+                    proof {
+                        let prefix = choose|p: Seq<ModelReference<'a, V>>| p.len() < ordered.len()
+                            && #[trigger] resolve.ensures((ordered@[p.len() as int].1,), Err(error))
+                            && resolved_prefix(ordered@, resolve, p);
+                        assert forall|i: int| 0 <= i < prefix.len() implies
+                            member_result(ordered@[i].1, &files@[ordered@[i].1 as int], lookup,
+                                Ok(#[trigger] prefix[i])) by {
+                            assert(resolve.ensures((ordered@[i].1,), Ok(prefix[i])));
+                        }
+                        assert(member_prefix(files@, ordered@, lookup, prefix));
+                        assert(owner_result(files@, indices@, label, lookup, sort, original, ordered, Err(error)));
+                    }
+                    return Err(error);
+                },
+            };
             assert forall|i: int| 0 <= i < costs.len() implies
-                yields_reference(CostMember::File(ordered@[i].1, &files@[ordered@[i].1 as int]),
+                member_result(ordered@[i].1, &files@[ordered@[i].1 as int], lookup,
                     Ok(#[trigger] costs@[i])) by {
                 assert(resolve.ensures((ordered@[i].1,), Ok(costs@[i])));
             }
-            (label, costs)
+            let result = Ok(Some(DeclaredCost { kind: label, costs }));
+            assert(owner_result(files@, indices@, label, lookup, sort, original, ordered, result));
+            return result;
         },
     };
     Ok(Some(DeclaredCost { kind, costs }))

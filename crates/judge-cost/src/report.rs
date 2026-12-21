@@ -440,10 +440,10 @@ spec fn counted(m: Map<&str, usize>, label: &str, next: Map<&str, usize>) -> boo
         && next == m.insert(k, (m[k] + 1) as usize) }
 }
 
-fn count_error<'a>(m: &mut BTreeMap<&'a str, usize>, label: &'a str, Ghost(n): Ghost<int>)
+fn count_error<'a>(m: &mut BTreeMap<&'a str, usize>, label: &'a str, _prior: usize)
     requires btree_map_inv(old(m)), vstd::laws_cmp::obeys_cmp::<&str>(),
-        0 <= n < usize::MAX, bounded(old(m)@, n),
-    ensures btree_map_inv(final(m)), bounded(final(m)@, n + 1),
+        _prior < usize::MAX, bounded(old(m)@, _prior as int),
+    ensures btree_map_inv(final(m)), bounded(final(m)@, _prior + 1),
         counted(old(m)@, label, final(m)@),
 {
     if let Some(count) = m.get_mut(&label) {
@@ -549,7 +549,7 @@ fn group_attempts<'a, F>(count: usize, read: F) -> (groups: Groups<'a>)
         let ghost prev = errors@;
         let row = read(i);
         if let Some(code) = row.error {
-            count_error(&mut errors, code, Ghost(i as int));
+            count_error(&mut errors, code, i);
         }
         record(&mut facts, row);
         proof {

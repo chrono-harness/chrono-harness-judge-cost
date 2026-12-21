@@ -9,9 +9,12 @@ use super::{MAX_REPORT_BYTES, check_report_size};
 #[cfg(not(verus_keep_ghost))]
 use crate::verified_cost::{MAX_REPORT_BYTES, check_report_size};
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[cfg(verus_keep_ghost)]
-use vstd::std_specs::{btree::btree_set_inv, cmp::OrdSpec};
+use vstd::std_specs::{
+    btree::{btree_map_inv, btree_set_inv},
+    cmp::OrdSpec,
+};
 
 verus! {
 pub fn direct_window(name: Option<&str>, count: usize) -> (chosen: bool)
@@ -405,21 +408,164 @@ struct Window {
     samples: Vec<Sample>,
 }
 
-#[cfg(not(verus_keep_ghost))]
-#[derive(Serialize)]
+verus! {
+
+#[cfg_attr(not(verus_keep_ghost), derive(Serialize))]
 struct Evidence<'a> {
-    #[serde(skip)]
+    #[cfg_attr(not(verus_keep_ghost), serde(skip))]
     first_ms: u64,
     cost_ms: Option<u64>,
     sources: Vec<&'a str>,
 }
 
+struct Attempt<'a> {
+    fact: &'a str,
+    source: &'a str,
+    error: Option<&'a str>,
+    start: u64,
+    end: u64,
+}
+
+spec fn absent<V>(m: Map<&str, V>, label: &str) -> bool {
+    !(exists|k: &str| #[trigger] m.contains_key(k) && label.cmp_spec(&k) is Equal)
+}
+
+spec fn bounded(m: Map<&str, usize>, n: int) -> bool {
+    forall|k: &str| #[trigger] m.contains_key(k) ==> 0 < m[k] <= n
+}
+
+spec fn counted(m: Map<&str, usize>, label: &str, next: Map<&str, usize>) -> bool {
+    if absent(m, label) { next == m.insert(label, 1) }
+    else { exists|k: &str| #[trigger] m.contains_key(k) && label.cmp_spec(&k) is Equal
+        && next == m.insert(k, (m[k] + 1) as usize) }
+}
+
+fn count_error<'a>(m: &mut BTreeMap<&'a str, usize>, label: &'a str, Ghost(n): Ghost<int>)
+    requires btree_map_inv(old(m)), vstd::laws_cmp::obeys_cmp::<&str>(),
+        0 <= n < usize::MAX, bounded(old(m)@, n),
+    ensures btree_map_inv(final(m)), bounded(final(m)@, n + 1),
+        counted(old(m)@, label, final(m)@),
+{
+    if let Some(count) = m.get_mut(&label) {
+        *count += 1;
+    } else {
+        m.insert(label, 1);
+    }
+}
+
+spec fn appended<'a>(prev: Option<Evidence<'a>>, row: Attempt<'a>, value: Evidence<'a>) -> bool {
+    &&& value.first_ms == match prev { Some(e) => e.first_ms, None => row.start }
+    &&& value.sources@ == match prev {
+        Some(e) => e.sources@.push(row.source),
+        None => seq![row.source],
+    }
+    &&& value.cost_ms == if row.error.is_none() && value.first_ms < row.end {
+        Some((row.end - value.first_ms) as u64)
+    } else { None }
+}
+
+spec fn recorded<'a>(m: Map<&'a str, Evidence<'a>>, row: Attempt<'a>,
+    next: Map<&'a str, Evidence<'a>>) -> bool {
+    if absent(m, row.fact) {
+        next.contains_key(row.fact) && next == m.insert(row.fact, next[row.fact])
+            && appended(None, row, next[row.fact])
+    } else {
+        exists|k: &str| #[trigger] m.contains_key(k) && row.fact.cmp_spec(&k) is Equal
+            && next.contains_key(k) && next == m.insert(k, next[k])
+            && appended(Some(m[k]), row, next[k])
+    }
+}
+
+fn record<'a>(m: &mut BTreeMap<&'a str, Evidence<'a>>, row: Attempt<'a>)
+    requires btree_map_inv(old(m)), vstd::laws_cmp::obeys_cmp::<&str>(),
+    ensures btree_map_inv(final(m)), recorded(old(m)@, row, final(m)@),
+{
+    let ghost before = m@;
+    if let Some(item) = m.get_mut(&row.fact) {
+        let ghost previous = *item;
+        item.sources.push(row.source);
+        item.cost_ms = measured_cost(item.first_ms, row.end, row.error.is_none());
+        assert(appended(Some(previous), row, *item));
+        assert(recorded(before, row, m@));
+    } else {
+        m.insert(row.fact, Evidence {
+            first_ms: row.start,
+            cost_ms: measured_cost(row.start, row.end, row.error.is_none()),
+            sources: vec![row.source],
+        });
+        assert(m@[row.fact].sources@ =~= seq![row.source]);
+        assert(appended(None, row, m@[row.fact]));
+        assert(recorded(before, row, m@));
+    }
+}
+
+struct Groups<'a> {
+    errors: BTreeMap<&'a str, usize>,
+    facts: BTreeMap<&'a str, Evidence<'a>>,
+}
+
+spec fn group_step<'a>(
+    prev: Map<&'a str, usize>, prior: Map<&'a str, Evidence<'a>>, row: Attempt<'a>,
+    errors: Map<&'a str, usize>, facts: Map<&'a str, Evidence<'a>>,
+) -> bool {
+    recorded(prior, row, facts) && match row.error {
+        Some(code) => counted(prev, code, errors),
+        None => errors == prev,
+    }
+}
+
+#[verifier::prophetic]
+spec fn grouped<'a, F: Fn(usize) -> Attempt<'a>>(
+    read: F, n: int, errors: Map<&'a str, usize>, facts: Map<&'a str, Evidence<'a>>,
+) -> bool
+    decreases n,
+{
+    if n <= 0 { n == 0 && errors == Map::empty() && facts == Map::empty() }
+    else {
+        exists|prev: Map<&'a str, usize>, prior: Map<&'a str, Evidence<'a>>, row: Attempt<'a>|
+            #[trigger] group_step(prev, prior, row, errors, facts)
+            && grouped(read, n-1, prev, prior)
+            && read.ensures(((n-1) as usize,), row)
+    }
+}
+
+fn group_attempts<'a, F>(count: usize, read: F) -> (groups: Groups<'a>)
+    where F: Fn(usize) -> Attempt<'a>,
+    requires vstd::laws_cmp::obeys_cmp::<&str>(),
+        forall|i: usize| i < count ==> read.requires((i,)),
+    ensures grouped(read, count as int, groups.errors@, groups.facts@),
+{
+    let mut errors = BTreeMap::new();
+    let mut facts = BTreeMap::new();
+    let mut i = 0usize;
+    while i < count
+        invariant i <= count, bounded(errors@, i as int),
+            btree_map_inv(&errors), btree_map_inv(&facts), vstd::laws_cmp::obeys_cmp::<&str>(),
+            forall|j: usize| j < count ==> read.requires((j,)),
+            grouped(read, i as int, errors@, facts@),
+        decreases count - i,
+    {
+        let ghost prior = facts@;
+        let ghost prev = errors@;
+        let row = read(i);
+        if let Some(code) = row.error {
+            count_error(&mut errors, code, Ghost(i as int));
+        }
+        record(&mut facts, row);
+        proof {
+            assert(group_step(prev, prior, row, errors@, facts@));
+            assert(grouped(read, i as int + 1, errors@, facts@));
+        }
+        i += 1;
+    }
+    Groups { errors, facts }
+}
+}
+
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary bd43a490c1a3657fc342c8d7f2bda78b20e97fded0c7e3a1443f0aa1fbad8144 Projects decoded fields into measure, groups accepted evidence and error counts by native map keys and emits JSON.
+// verus-boundary 90c084706068ca4a9173661abedf277c4ea1c253240f1e2f3f0419196d8dc63f Adapts serde fields to measure and group_attempts and encodes their results as JSON.
 fn summarize(window: Window) -> serde_json::Value {
     use serde_json::json;
-    use std::collections::BTreeMap;
-
     let elapsed = match window_duration(window.start_ms, window.end_ms, window.samples.len()) {
         Ok(ms) => ms,
         Err(reason) => return json!({"status":"unknown", "reason":reason}),
@@ -461,29 +607,23 @@ fn summarize(window: Window) -> serde_json::Value {
             });
         }
     };
-    let mut errors = BTreeMap::new();
-    let mut evidence = BTreeMap::new();
-    for sample in &window.samples {
-        let fact = sample.fact.as_deref().unwrap_or(&window.workload);
-        let error = sample.error.as_str();
-        if let Some(code) = error {
-            *errors.entry(code).or_insert(0usize) += 1;
+    let groups = group_attempts(window.samples.len(), |i| {
+        let sample = &window.samples[i];
+        Attempt {
+            fact: sample.fact.as_deref().unwrap_or(&window.workload),
+            source: &sample.source,
+            error: sample.error.as_str(),
+            start: sample.start_ms,
+            end: sample.end_ms,
         }
-        let item = evidence.entry(fact).or_insert_with(|| Evidence {
-            first_ms: sample.start_ms,
-            cost_ms: None,
-            sources: Vec::new(),
-        });
-        item.sources.push(&sample.source);
-        item.cost_ms = measured_cost(item.first_ms, sample.end_ms, sample.error.is_null());
-    }
+    });
     json!({
         "status":"comparable", "workload":window.workload, "samples":window.samples,
         "start_ms":window.start_ms, "end_ms":window.end_ms, "elapsed_ms":elapsed,
         "budget_ms":window.budget_ms, "remaining_ms":window.budget_ms.map(|b| remaining(b, elapsed)),
         "overrun_ms":window.budget_ms.map(|b| remaining(elapsed, b)),
-        "evidence":evidence,
-        "attempts":window.samples.len(), "errors":errors,
+        "evidence":groups.facts,
+        "attempts":window.samples.len(), "errors":groups.errors,
         "cpu_ms":totals.cpu, "peak_rss_bytes":totals.peak, "io_bytes":totals.io
     })
 }

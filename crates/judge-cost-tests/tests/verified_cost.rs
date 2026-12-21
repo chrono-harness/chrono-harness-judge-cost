@@ -126,6 +126,28 @@ mod measurement_tests {
     }
 
     #[test]
+    fn interleaved_retries_preserve_each_first_start_and_last_outcome() {
+        let mut input = retries();
+        input["samples"][1]["fact"] = "other".into();
+        input["samples"][1]["error"] = "busy".into();
+        input["samples"].as_array_mut().unwrap().extend([
+            json!({"source":"3", "workload":"read@one", "start_ms":170, "end_ms":175,
+                   "error":null}),
+            json!({"source":"4", "workload":"read@one", "start_ms":175, "end_ms":180,
+                   "fact":"other", "error":"timeout"}),
+        ]);
+        let report = observe(input);
+        assert_eq!(report["errors"], json!({"timeout":2,"busy":1}));
+        assert_eq!(
+            report["evidence"],
+            json!({
+                "read@one":{"cost_ms":65,"sources":["receipt/1","3"]},
+                "other":{"cost_ms":null,"sources":["receipt/2","4"]}
+            })
+        );
+    }
+
+    #[test]
     fn closed_window_refuses_new_work_and_keeps_actual_overrun() {
         let mut input = retries();
         input["budget_ms"] = 60.into();

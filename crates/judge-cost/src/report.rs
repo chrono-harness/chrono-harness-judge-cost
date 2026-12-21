@@ -9,6 +9,10 @@ use super::{MAX_REPORT_BYTES, check_report_size};
 #[cfg(not(verus_keep_ghost))]
 use crate::verified_cost::{MAX_REPORT_BYTES, check_report_size};
 
+use std::collections::BTreeSet;
+#[cfg(verus_keep_ghost)]
+use vstd::std_specs::{btree::btree_set_inv, cmp::OrdSpec};
+
 verus! {
 pub fn direct_window(name: Option<&str>, count: usize) -> (chosen: bool)
     ensures chosen == (count == 1 && (name matches Some(s) && s@ == "window-v1"@)),
@@ -110,6 +114,170 @@ fn measured_peak(previous: Option<u64>, value: Option<u64>) -> (result: Option<u
         (Some(a), Some(b)) => Some(if a > b { a } else { b }),
         _ => None,
     }
+}
+
+struct Reading<'a> {
+    source: &'a String,
+    workload_ok: bool,
+    source_ok: bool,
+    fact_ok: bool,
+    outcome_ok: bool,
+    start: u64,
+    end: u64,
+    cpu: Option<u64>,
+    io: Option<u64>,
+    peak: Option<u64>,
+}
+
+#[derive(Clone, Copy)]
+struct Limits {
+    start: u64,
+    end: u64,
+    budget: Option<u64>,
+}
+
+#[derive(Clone, Copy)]
+struct Totals {
+    previous: u64,
+    cpu: Option<u64>,
+    io: Option<u64>,
+    peak: Option<u64>,
+}
+
+spec fn overflows(a: Option<u64>, b: Option<u64>) -> bool {
+    a.is_some() && b.is_some() && a.unwrap() + b.unwrap() > u64::MAX
+}
+
+spec fn sum(a: Option<u64>, b: Option<u64>) -> Option<u64> {
+    if a.is_some() && b.is_some() { Some((a.unwrap() + b.unwrap()) as u64) } else { None }
+}
+
+spec fn advance(limits: Limits, old: Totals, r: Reading, fresh: bool)
+    -> Result<Totals, &'static str>
+{
+    if !r.workload_ok { Err("workload") }
+    else if !(fresh && r.source_ok) { Err("source") }
+    else if !(old.previous <= r.start <= r.end <= limits.end) { Err("interval") }
+    else if limits.budget.is_some() &&
+        (r.start < limits.start || r.start - limits.start >= limits.budget.unwrap()) {
+        Err("budget exhausted")
+    }
+    else if !r.fact_ok { Err("fact") }
+    else if !r.outcome_ok { Err("outcome") }
+    else if overflows(old.cpu, r.cpu) || overflows(old.io, r.io) { Err("overflow") }
+    else { Ok(Totals {
+        previous: r.end,
+        cpu: sum(old.cpu, r.cpu),
+        io: sum(old.io, r.io),
+        peak: match (old.peak, r.peak) {
+            (Some(a), Some(b)) => Some(if a > b { a } else { b }),
+            _ => None,
+        },
+    }) }
+}
+
+fn add_reading(limits: Limits, totals: Totals, r: Reading, fresh: bool)
+    -> (out: Result<Totals, &'static str>)
+    ensures match advance(limits, totals, r, fresh) {
+        Ok(next) => out == Ok::<Totals, &'static str>(next),
+        Err(reason) => out matches Err(e) && e@ == reason@,
+    },
+{
+    let budget = match limits.budget {
+        Some(ms) => attempt_permitted(limits.start, r.start, ms),
+        None => true,
+    };
+    check_sample(r.workload_ok, fresh && r.source_ok,
+        in_window(totals.previous, r.start, r.end, limits.end), budget, r.fact_ok, r.outcome_ok)?;
+    Ok(Totals {
+        previous: r.end,
+        cpu: accumulate(totals.cpu, r.cpu)?,
+        io: accumulate(totals.io, r.io)?,
+        peak: measured_peak(totals.peak, r.peak),
+    })
+}
+
+spec fn seen<'a>(rows: Seq<Reading<'a>>) -> Set<&'a String>
+    decreases rows.len(),
+{
+    if rows.len() == 0 { Set::empty() }
+    else { seen(rows.drop_last()).insert(rows.last().source) }
+}
+
+spec fn prefix(limits: Limits, rows: Seq<Reading>) -> Result<Totals, (int, Seq<char>)>
+    decreases rows.len(),
+{
+    if rows.len() == 0 {
+        Ok(Totals { previous: limits.start, cpu: Some(0), io: Some(0), peak: Some(0) })
+    } else {
+        let prior = rows.drop_last();
+        let r = rows.last();
+        let fresh = !(exists|s: &String| #[trigger] seen(prior).contains(s)
+            && r.source.cmp_spec(&s) is Equal);
+        match prefix(limits, prior) {
+            Err(error) => Err(error),
+            Ok(totals) => match advance(limits, totals, r, fresh) {
+                Ok(next) => Ok(next),
+                Err(reason) => Err((prior.len() as int, reason@)),
+            },
+        }
+    }
+}
+
+#[verifier::prophetic]
+spec fn observed<'a, F: Fn(usize) -> Reading<'a>>(read: F, rows: Seq<Reading<'a>>) -> bool {
+    forall|i: int| 0 <= i < rows.len() ==> read.ensures((i as usize,), #[trigger] rows[i])
+}
+
+/// Fold in input order. No later reading can replace the first rejection.
+fn measure<'a, F>(limits: Limits, count: usize, read: F)
+    -> (out: Result<Totals, (usize, &'static str)>)
+    where F: Fn(usize) -> Reading<'a>,
+    requires
+        vstd::laws_cmp::obeys_cmp::<&String>(),
+        forall|i: usize| i < count ==> read.requires((i,)),
+    ensures match out {
+        Ok(totals) => exists|rows: Seq<Reading<'a>>| rows.len() == count &&
+            #[trigger] observed(read, rows) && prefix(limits, rows) == Ok::<Totals, (int, Seq<char>)>(totals),
+        Err((i, reason)) => i < count && exists|rows: Seq<Reading<'a>>| rows.len() == i + 1 &&
+            #[trigger] observed(read, rows) && prefix(limits, rows) == Err::<Totals, (int, Seq<char>)>((i as int, reason@)),
+    },
+{
+    let mut sources = BTreeSet::new();
+    let mut totals = Totals { previous: limits.start, cpu: Some(0), io: Some(0), peak: Some(0) };
+    let mut i = 0usize;
+    let ghost mut rows: Seq<Reading<'a>> = Seq::empty();
+    while i < count
+        invariant
+            i <= count, rows.len() == i, observed(read, rows),
+            forall|j: usize| j < count ==> read.requires((j,)),
+            vstd::laws_cmp::obeys_cmp::<&String>(), btree_set_inv(&sources),
+            sources@ == seen(rows),
+            prefix(limits, rows) == Ok::<Totals, (int, Seq<char>)>(totals),
+        decreases count - i,
+    {
+        let r = read(i);
+        let ghost prior = rows;
+        let fresh = sources.insert(r.source);
+        proof {
+            rows = prior.push(r);
+            assert(rows.drop_last() == prior);
+            assert forall|j: int| 0 <= j < rows.len()
+                implies read.ensures((j as usize,), #[trigger] rows[j]) by {
+                if j < i { assert(rows[j] == prior[j]); }
+            }
+            assert(observed(read, rows));
+        }
+        match add_reading(limits, totals, r, fresh) {
+            Ok(next) => totals = next,
+            Err(reason) => {
+                assert(prefix(limits, rows) == Err::<Totals, (int, Seq<char>)>((i as int, reason@)));
+                return Err((i, reason));
+            },
+        }
+        i += 1;
+    }
+    Ok(totals)
 }
 
 /// Read one extra byte so exactly 64 MiB is distinguishable from truncated input.
@@ -247,41 +415,57 @@ struct Evidence<'a> {
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary 197f3d9599db0dafa868c6afc6c5026709febc5ed26ba04f49dd7a24a7c25391 Decodes native sample fields and projects BTreeSet insertion, grouped BTreeMap entries and verified measurements into JSON.
+// verus-boundary bd43a490c1a3657fc342c8d7f2bda78b20e97fded0c7e3a1443f0aa1fbad8144 Projects decoded fields into measure, groups accepted evidence and error counts by native map keys and emits JSON.
 fn summarize(window: Window) -> serde_json::Value {
     use serde_json::json;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeMap;
 
     let elapsed = match window_duration(window.start_ms, window.end_ms, window.samples.len()) {
         Ok(ms) => ms,
         Err(reason) => return json!({"status":"unknown", "reason":reason}),
     };
-    let mut previous = window.start_ms;
-    let mut sources = BTreeSet::new();
+    let limits = Limits {
+        start: window.start_ms,
+        end: window.end_ms,
+        budget: window.budget_ms,
+    };
+    let totals = match measure(limits, window.samples.len(), |i| {
+        let sample = &window.samples[i];
+        Reading {
+            source: &sample.source,
+            source_ok: !sample.source.trim().is_empty(),
+            workload_ok: !window.workload.trim().is_empty() && sample.workload == window.workload,
+            fact_ok: !sample
+                .fact
+                .as_deref()
+                .unwrap_or(&window.workload)
+                .trim()
+                .is_empty(),
+            outcome_ok: sample.error.is_null()
+                || sample
+                    .error
+                    .as_str()
+                    .is_some_and(|code| !code.trim().is_empty()),
+            start: sample.start_ms,
+            end: sample.end_ms,
+            cpu: sample.cpu_ms,
+            io: sample.io_bytes,
+            peak: sample.peak_rss_bytes,
+        }
+    }) {
+        Ok(totals) => totals,
+        Err((index, reason)) => {
+            return json!({
+                "status":"unknown", "reason":reason, "sample_index":index,
+                "source":window.samples[index].source
+            });
+        }
+    };
     let mut errors = BTreeMap::new();
     let mut evidence = BTreeMap::new();
-    let (mut cpu, mut io, mut peak) = (Some(0u64), Some(0u64), Some(0u64));
-    for (index, sample) in window.samples.iter().enumerate() {
-        let unknown = |reason: &str| {
-            json!({
-                "status":"unknown", "reason":reason, "sample_index":index, "source":sample.source
-            })
-        };
+    for sample in &window.samples {
         let fact = sample.fact.as_deref().unwrap_or(&window.workload);
-        let error = sample.error.as_str().filter(|code| !code.trim().is_empty());
-        if let Err(reason) = check_sample(
-            !window.workload.trim().is_empty() && sample.workload == window.workload,
-            !sample.source.trim().is_empty() && sources.insert(&sample.source),
-            in_window(previous, sample.start_ms, sample.end_ms, window.end_ms),
-            window
-                .budget_ms
-                .is_none_or(|limit| attempt_permitted(window.start_ms, sample.start_ms, limit)),
-            !fact.trim().is_empty(),
-            sample.error.is_null() || error.is_some(),
-        ) {
-            return unknown(reason);
-        }
-        previous = sample.end_ms;
+        let error = sample.error.as_str();
         if let Some(code) = error {
             *errors.entry(code).or_insert(0usize) += 1;
         }
@@ -292,13 +476,6 @@ fn summarize(window: Window) -> serde_json::Value {
         });
         item.sources.push(&sample.source);
         item.cost_ms = measured_cost(item.first_ms, sample.end_ms, sample.error.is_null());
-        for (total, value) in [(&mut cpu, sample.cpu_ms), (&mut io, sample.io_bytes)] {
-            *total = match accumulate(*total, value) {
-                Ok(next) => next,
-                Err(reason) => return unknown(reason),
-            };
-        }
-        peak = measured_peak(peak, sample.peak_rss_bytes);
     }
     json!({
         "status":"comparable", "workload":window.workload, "samples":window.samples,
@@ -307,7 +484,7 @@ fn summarize(window: Window) -> serde_json::Value {
         "overrun_ms":window.budget_ms.map(|b| remaining(elapsed, b)),
         "evidence":evidence,
         "attempts":window.samples.len(), "errors":errors,
-        "cpu_ms":cpu, "peak_rss_bytes":peak, "io_bytes":io
+        "cpu_ms":totals.cpu, "peak_rss_bytes":totals.peak, "io_bytes":totals.io
     })
 }
 

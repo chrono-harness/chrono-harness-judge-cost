@@ -217,6 +217,26 @@ mod measurement_tests {
     }
 
     #[test]
+    fn first_invalid_reading_stops_the_window_before_later_faults() {
+        let mut input = retries();
+        let mut third = input["samples"][1].clone();
+        third["source"] = "receipt/1".into();
+        third["start_ms"] = 170.into();
+        third["end_ms"] = 175.into();
+        third["error"] = false.into();
+        input["samples"].as_array_mut().unwrap().push(third);
+        assert_eq!(
+            observe(input.clone()),
+            json!({"status":"unknown","sample_index":2,"source":"receipt/1","reason":"source"})
+        );
+        input["samples"][1]["io_bytes"] = u64::MAX.into();
+        assert_eq!(
+            observe(input),
+            json!({"status":"unknown","sample_index":1,"source":"receipt/2","reason":"overflow"})
+        );
+    }
+
+    #[test]
     fn incompatible_attempts_never_yield_a_partial_total() {
         for (field, value, reason) in [
             ("source", json!("receipt/1"), "source"),

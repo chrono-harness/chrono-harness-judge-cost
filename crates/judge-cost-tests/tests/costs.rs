@@ -1,23 +1,37 @@
+#![allow(unexpected_cfgs)]
+#[cfg(verus_keep_ghost)]
+use super::policy::ChangedFile;
+#[cfg(not(verus_keep_ghost))]
 use chrono_judge_cost::{ChangedFile, FilemapImpact, produce};
+#[cfg(not(verus_keep_ghost))]
 use serde_json::{Value, json};
+#[cfg(not(verus_keep_ghost))]
+use verus_builtin_macros::verus;
+#[cfg(verus_keep_ghost)]
+use vstd::prelude::*;
 
-#[derive(serde::Deserialize)]
-struct ChangedPath {
-    path: String,
+verus! {
+#[cfg_attr(not(verus_keep_ghost), derive(serde::Deserialize))]
+pub struct ChangedPath {
+    pub path: String,
 }
 
 impl ChangedFile for ChangedPath {
-    fn path(&self) -> &str {
-        &self.path
-    }
+    open spec fn path_text(&self) -> Seq<char> { self.path@ }
+    fn path(&self) -> (out: &str)
+        ensures out@ == self.path@,
+    { self.path.as_str() }
+}
 }
 
 const FM: &str = ".chrono-harness/FILEMAP.json";
+#[cfg(not(verus_keep_ghost))]
 fn values() -> Value {
     serde_json::from_str(include_str!("fixtures/filemap-view.json")).unwrap()
 }
 
 // The FILEMAP v0.1.0-alpha.1 impact-summary output for these endpoint fixtures.
+#[cfg(not(verus_keep_ghost))]
 fn report(a: &Value, b: &Value, scenario: &str) -> Result<Value, String> {
     let samples: std::collections::BTreeMap<String, FilemapImpact<ChangedPath>> =
         serde_json::from_str(include_str!("fixtures/impact-summaries.json")).unwrap();
@@ -27,6 +41,7 @@ fn report(a: &Value, b: &Value, scenario: &str) -> Result<Value, String> {
         &samples[scenario],
     )
 }
+#[cfg(not(verus_keep_ghost))]
 fn known() -> Value {
     let mut v = values();
     let fm = v.get_mut("filemap").unwrap();

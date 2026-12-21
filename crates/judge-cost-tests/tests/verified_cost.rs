@@ -3,6 +3,8 @@
 
 #[path = "../../judge-cost/src/verified_cost.rs"]
 mod policy;
+#[cfg(verus_keep_ghost)]
+mod costs;
 #[path = "../examples/release_observation.rs"]
 mod release_observation;
 

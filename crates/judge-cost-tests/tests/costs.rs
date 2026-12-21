@@ -178,6 +178,24 @@ fn dangling_cost_reference_is_an_error_not_an_unknown_value() {
 }
 
 #[test]
+fn owner_error_reports_the_first_missing_model_in_sorted_order() {
+    let base = known();
+    let mut candidate = base.clone();
+    let files = candidate["filemap"]["files"].as_array_mut().unwrap();
+    files.push(json!({"path":"z", "owner":"p", "cost":"last"}));
+    files.push(json!({"path":"a", "owner":"p", "cost":"first"}));
+    assert_eq!(
+        report(&base, &candidate, "source_change").unwrap_err(),
+        "E_COST_REFERENCE: missing cost model first for file:a"
+    );
+    candidate["filemap"]["cost_models"]["first"] = base["filemap"]["cost_models"]["known"].clone();
+    assert_eq!(
+        report(&base, &candidate, "source_change").unwrap_err(),
+        "E_COST_REFERENCE: missing cost model last for file:z"
+    );
+}
+
+#[test]
 fn declaration_only_cost_change_reports_the_affected_file() {
     let a = known();
     let mut b = a.clone();

@@ -40,7 +40,7 @@ pub fn check_report_size(length: usize) -> (out: Result<(), &'static str>)
         out.is_ok() == (length <= 67108864),
         out matches Err(message) ==> message@ == "E_INPUT: report input exceeds 64 MiB"@,
 {
-    if length > MAX_REPORT_BYTES { Err("E_INPUT: report input exceeds 64 MiB") } else { Ok(()) }
+    if length >= MAX_REPORT_BYTES { Err("E_INPUT: report input exceeds 64 MiB") } else { Ok(()) }
 }
 
 /// The RFC 6901 reference-token encoding emits one or two Unicode scalars.

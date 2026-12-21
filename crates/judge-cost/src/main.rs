@@ -3,7 +3,29 @@ use verus_builtin_macros::verus;
 #[cfg(verus_keep_ghost)]
 use vstd::prelude::*;
 
+#[cfg(verus_keep_ghost)]
+use super::{direct_report, report::direct_window};
+#[cfg(not(verus_keep_ghost))]
+use chrono_judge_cost::{direct_report, report::direct_window};
+
 verus! {
+
+pub fn dispatch<T, W, R, D>(name: Option<&str>, count: usize, window: W, report: R, delegate: D)
+    -> (out: T)
+    where W: FnOnce() -> T, R: FnOnce() -> T, D: FnOnce() -> T,
+    requires
+        count == 1 && (name matches Some(s) && s@ == "window-v1"@) ==> window.requires(()),
+        count == 1 && (name matches Some(s) && s@ == "report-v1"@) ==> report.requires(()),
+        count != 1 || !(name matches Some(s) && (s@ == "window-v1"@ || s@ == "report-v1"@))
+            ==> delegate.requires(()),
+    ensures if count == 1 && (name matches Some(s) && s@ == "window-v1"@) { window.ensures((), out) }
+        else if count == 1 && (name matches Some(s) && s@ == "report-v1"@) { report.ensures((), out) }
+        else { delegate.ensures((), out) },
+{
+    if direct_window(name, count) { return window(); }
+    if direct_report(name, count) { return report(); }
+    delegate()
+}
 
 /// A diagnostic write is attempted when an error is present; the report owns the exit status.
 pub fn finish<F>(status: u8, diagnostic: Option<String>, write: F) -> (exit: u8)
@@ -34,35 +56,42 @@ pub fn write_diagnostic(output: &mut impl Write, message: String) -> bool {
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary 4f1ddc64e43391c93f4f18e5177bd75b86210a88d7eb001da71dd476365f37f9 Reads process arguments, locks standard streams and invokes the native Unix exec interface with the verified request.
+// verus-boundary 90aa28daa456534e8c97ab0ca7d70b6a891c2423e45b7e4e9c0c6038dd331182 Bind dispatch to the OS argument vector, locked streams and Unix exec, preserving the selected exit status.
 fn main() -> ExitCode {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     let name = args.first().and_then(|arg| arg.to_str());
-    let window = chrono_judge_cost::report::direct_window(name, args.len());
-    if window || chrono_judge_cost::direct_report(name, args.len()) {
-        let result = if window {
-            chrono_judge_cost::report::write_window(io::stdin().lock(), io::stdout().lock())
-        } else {
-            chrono_judge_cost::report::write_report_to_fd(io::stdin().lock(), io::stdout().lock())
-        };
-        let (status, error) = chrono_judge_cost::exit_report(result);
-        return finish(status, error, |message| {
-            write_diagnostic(&mut io::stderr().lock(), message)
-        })
-        .into();
-    }
-    let (status, program, error) =
-        chrono_judge_cost::delegation_error(std::env::current_exe, |path| {
-            let request = chrono_judge_cost::invocation(&path, env!("CARGO_PKG_VERSION"), &args);
-            Command::new(request.program)
-                .args(request.prefix.iter().map(|arg| match arg {
-                    chrono_judge_cost::Arg::Text(t) => OsStr::new(t),
-                    chrono_judge_cost::Arg::Path(p) => p.as_os_str(),
-                }))
-                .args(request.forwarded)
-                .exec()
-        });
-    finish(status, Some(format!("{program}: {error}")), |message| {
+    let (status, diagnostic) = dispatch(
+        name,
+        args.len(),
+        || {
+            chrono_judge_cost::exit_report(chrono_judge_cost::report::write_window(
+                io::stdin().lock(),
+                io::stdout().lock(),
+            ))
+        },
+        || {
+            chrono_judge_cost::exit_report(chrono_judge_cost::report::write_report_to_fd(
+                io::stdin().lock(),
+                io::stdout().lock(),
+            ))
+        },
+        || {
+            let (status, program, error) =
+                chrono_judge_cost::delegation_error(std::env::current_exe, |path| {
+                    let request =
+                        chrono_judge_cost::invocation(&path, env!("CARGO_PKG_VERSION"), &args);
+                    Command::new(request.program)
+                        .args(request.prefix.iter().map(|arg| match arg {
+                            chrono_judge_cost::Arg::Text(t) => OsStr::new(t),
+                            chrono_judge_cost::Arg::Path(p) => p.as_os_str(),
+                        }))
+                        .args(request.forwarded)
+                        .exec()
+                });
+            (status, Some(format!("{program}: {error}")))
+        },
+    );
+    finish(status, diagnostic, |message| {
         write_diagnostic(&mut io::stderr().lock(), message)
     })
     .into()

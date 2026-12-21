@@ -6,6 +6,9 @@ mod policy;
 #[path = "../examples/release_observation.rs"]
 mod release_observation;
 
+#[cfg(verus_keep_ghost)]
+use policy::cli;
+
 verus! {
 pub fn release_workflow() -> &'static str {
     include_str!("../../../.github/workflows/release.yml")
@@ -237,6 +240,21 @@ mod measurement_tests {
 }
 
 verus! {
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn dispatch_calls_only_the_selected_handler() {
+    let window = || -> (r:u8) ensures r == 1, { 1 };
+    let report = || -> (r:u8) ensures r == 2, { 2 };
+    let delegate = || -> (r:u8) ensures r == 3, { 3 };
+    let unused = || -> (r:u8) requires false, { 0 };
+    expect(cli::dispatch(Some("window-v1"), 1, window, unused, unused) == 1);
+    expect(cli::dispatch(Some("report-v1"), 1, unused, report, unused) == 2);
+    expect(cli::dispatch(Some("window-v1"), 2, unused, unused, delegate) == 3);
+    expect(cli::dispatch(Some("report-v1"), 2, unused, unused, delegate) == 3);
+    expect(cli::dispatch(Some("--version"), 1, unused, unused, delegate) == 3);
+    expect(cli::dispatch(None, 0, unused, unused, delegate) == 3);
+    expect(cli::dispatch(None, 1, unused, unused, delegate) == 3);
+}
 
 #[cfg_attr(not(verus_keep_ghost), test)]
 fn serial_window_boundaries() {

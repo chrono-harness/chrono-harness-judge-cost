@@ -43,9 +43,9 @@ pub fn deployed_tool_installer() -> (source: &'static str) {
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "574b347ff413bec524b5b7a030231c7f7c7da55a20b69857097db15759e7cdfc"@),
+    ensures accepted == (digest@ == "e99d897a77cabfd49e82a788ff47d7af7e783d8b7eeb590ccfbd2bda289a19f8"@),
 {
-    *digest == "574b347ff413bec524b5b7a030231c7f7c7da55a20b69857097db15759e7cdfc".to_string()
+    *digest == "e99d897a77cabfd49e82a788ff47d7af7e783d8b7eeb590ccfbd2bda289a19f8".to_string()
 }
 
 pub fn deployed_roadmap() -> (&'static str, &'static str) {
@@ -122,6 +122,22 @@ mod native {
 
     #[test]
     fn deployed_tool_installer_matches_the_selected_template() {
+        let answers: serde_json::Value =
+            serde_yaml::from_str(include_str!("../template-answers.yml")).unwrap();
+        let request: serde_json::Value =
+            serde_json::from_str(include_str!("../installer/request.json")).unwrap();
+        assert_eq!(answers["tool_install_channels"], "stable");
+        assert_eq!(answers["tool_versions"], serde_json::json!({}));
+        assert_eq!(request["selection"], "receipt");
+        let tools = request["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 21);
+        for tool in tools {
+            assert_eq!(
+                tool["selector"], answers["tool_install_channels"],
+                "unexpected override for {}",
+                tool["command"]
+            );
+        }
         let digest = roadmap_digest(deployed_tool_installer());
         assert!(
             installer_digest_matches(&digest),

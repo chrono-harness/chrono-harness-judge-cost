@@ -16,7 +16,9 @@ mise run harness-setup
 
 At the start of a task run `mise run harness-setup` to install selected tools and refresh the root guide. After success reread [AGENTS.md](../AGENTS.md), the alias for CLAUDE.md. If installation fails, check platform support, the download diagnostic and the pinned checksum. A failed rule download preserves the existing instructions. Restore connectivity and repeat setup.
 
-The default `pinned` policy uses the [mise recipe](../.config/mise/conf.d/chrono-harness.toml). In [template answers](template-answers.yml), `tool_versions` selects stable, preview or an exact tag per tool. To temporarily install each selected organization tool's latest preview, run `CHRONO_TOOL_CHANNEL=preview mise run harness-setup`. Substitute `stable` or an exact `v` tag as needed. Run ordinary setup to restore repository choices. [CI installation](ci/install.sh) uses registered check tools. Branches, tags and detached HEAD follow the same rules.
+Ordinary setup resolves the latest stable release of each selected Chrono command. The [installation request](installer/request.json) follows the [template answers](template-answers.yml). Keep both in sync when setting a per-tool `tool_versions` override. [mise](../.config/mise/conf.d/selected-chrono-harness.toml) reads versions and platform checksums from the resulting receipt.
+
+Use `CHRONO_TOOL_CHANNEL=preview mise run harness-setup` to try a preview. You can also specify `stable` or an exact `v` tag. Rerun ordinary setup to restore the repository choices. [CI](ci/install.sh) uses fixed component actions and its registered recipe. Check the run for the versions used.
 
 <a id="本仓验证"></a>
 ## Verify a change

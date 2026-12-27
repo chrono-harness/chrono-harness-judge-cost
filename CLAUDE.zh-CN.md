@@ -1,6 +1,6 @@
 # chrono-harness/chrono-harness-judge-cost 工作说明
 
-[English](CLAUDE.md) · [中文规则原件](https://github.com/chrono-harness/chrono-harness-instructions/blob/8dcd13aca90e4ec070799c7b94e22cfcf90b0835/rules.json)
+[English](CLAUDE.md) · [中文规则原件](https://github.com/chrono-harness/chrono-harness-instructions/blob/10b40e850e5d03cd2de01e202207dc07edcaee6a/rules.json)
 
 组件的用途、开发仓库和示例见 [Chrono Harness 用户与开发者入口](https://github.com/chrono-harness/chrono-harness-main)。
 
@@ -64,6 +64,8 @@ mise run harness-setup
 在授权内自主完成。相信用户、协作者和 AI 没有恶意，同时承认各方都可能出错。持续完成实现、修复、迁移、验证和交付；发现规则或工具有错，也在授权内修正。处理下游任务时，默认只对已证实的上游缺陷做最小修复。只有用户显式授权新增某项上游功能，才可在授权范围内实施。上游接口、实现、文档和测试只依赖通用约定，不得识别特定下游或假定其内部结构。专属概念、配置和适配由下游负责。不要新增人工审核、签字或逐步确认的关卡。
 
 独立工作继续推进。某项依赖失败时，保留原始失败和恢复条件，只暂停沿已登记依赖关系受阻的工作，继续无关且已授权的任务。不得跳过必需验收或谎报通过。只使用现有权限，不新增或申请额外权限。依赖特殊权限、又没有必要的实际使用方的功能应当删除，不另建激活替代层；普通必要流程继续使用其已有权限。
+
+默认宿主的进程、内存和文件操作遵循正常语义。考虑读写失败、并发变化和权限差异。工具升级不改变已记录的输出，但要求同一工具的会话可能因此失效。沿用有效观察，保留必需检查。增加防护前，说明谁能影响哪项输入、危及什么决定、还缺什么独立依据。仅凭宿主可能失信的猜测，不能要求同一宿主反复自检。
 
 ## communication.plain-language
 

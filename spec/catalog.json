@@ -3,6 +3,19 @@
   "repository": "chrono-harness/chrono-harness-judge-cost",
   "requirements": [
     {
+      "id": "judge-cost/data-transport",
+      "title": "Verified transport for data commands",
+      "behavior": "When a caller negotiates bulk transfer for report-v1 and window-v1, admit one complete request and publish one response with the original semantics.",
+      "acceptance": [
+        "Use a verified private file at 64 MiB or above, or above a smaller pipe budget. Select request and response separately. Reject transfers beyond the negotiated limit or 256 MiB.",
+        "Keep the original 64 MiB stdin limit without negotiation. Reject file mismatch and failed publication with exit 2."
+      ],
+      "requires": [],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/217"
+      ]
+    },
+    {
       "id": "judge-cost/measurement-window",
       "title": "Compare actual costs for one workload in a serial window",
       "behavior": "window-v1 uses the original millisecond budget and observed attempts with identified sources to report elapsed time, remaining budget, errors and resources. It excludes declared costs from measurements.",

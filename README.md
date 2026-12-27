@@ -43,7 +43,11 @@ No samples, duplicate sources, different workloads, reversed or out-of-range tim
 
 `chrono-judge-cost --protocol chrono-judge/v1` calls the installed `chrono-harness judge-pipeline`. The runner validates the sealed request, reads host limits, logs execution and calls `chrono-judge-filemap cost-inputs-v1` for both interpreted registries, full change scope and Git observations. FILEMAP uses the installed registration command. The runner then calls the same cost program's `report-v1`.
 
-`report-v1` reads producer-prepared JSON containing `base`, `candidate`, `impact` and `binding` from stdin. It writes status, findings and `outputs.costs` to stdout. A standalone build needs this repository and crates.io dependencies.
+`report-v1` reads producer-prepared JSON containing `base`, `candidate`, `impact` and `binding` from stdin. It writes status, findings and `outputs.costs` to stdout.
+
+A caller can use the pinned [chrono-bulk library](https://github.com/chrono-harness/chrono-harness-runner/tree/6987f8bd72036b7e46fa0acec9380b03c667067d/crates/bulk) with `report-v1` and `window-v1`. Create one `Exchange` for the operation and exact input bytes, set `CHRONO_BULK_V1` with `configure` for that child alone and send `input` to stdin. After success, verify stdout with `finish`. On failure keep the original error and drop the exchange. Never replay a failed transfer.
+
+Requests and responses choose independently. Below 64 MiB and within the pipe budget the original bytes stay inline. Otherwise the sender writes a private file and sends an 80-byte receipt. Both sides enforce the negotiated limit of at most 256 MiB and check the file identity, length and digest. An invalid transfer exits 2. Without an offer, stdin retains its 64 MiB inclusive limit.
 
 Look up files and tests by first declaration of the name at each endpoint. For projects and scripts, include all files of the owner. Sort by actual UTF-8 path and then original row index. Read models in that order using the original indices and preserve the first failure. For `E_COST_REFERENCE`, check the named member and model in the original registration at each revision. Resolve missing declarations before regenerating the report.
 

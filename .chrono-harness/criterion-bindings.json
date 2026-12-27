@@ -1,4 +1,13 @@
 [
+  {"requirement":"judge-cost/data-transport","criterion":"1b2273c24f3032344bfd47081e9e2cae842f5c1f","kind":"source","path":"crates/judge-cost/src/report.rs","owner":"judge-cost"},
+  {"requirement":"judge-cost/data-transport","criterion":"1b2273c24f3032344bfd47081e9e2cae842f5c1f","kind":"test","path":"crates/judge-cost-tests/tests/costs.rs","owner":"judge-cost-tests"},
+  {"requirement":"judge-cost/data-transport","criterion":"1b2273c24f3032344bfd47081e9e2cae842f5c1f","kind":"document","path":"README.md","owner":"host"},
+  {"requirement":"judge-cost/data-transport","criterion":"1b2273c24f3032344bfd47081e9e2cae842f5c1f","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"92565581a21f091134767ab09a37deeb56336d84f8b98244bed177b0729ec13c"},
+  {"requirement":"judge-cost/data-transport","criterion":"1aeed23f4105f2836f50c890885606ed6a074b92","kind":"source","path":"crates/judge-cost/src/report.rs","owner":"judge-cost"},
+  {"requirement":"judge-cost/data-transport","criterion":"1aeed23f4105f2836f50c890885606ed6a074b92","kind":"test","path":"crates/judge-cost-tests/tests/costs.rs","owner":"judge-cost-tests"},
+  {"requirement":"judge-cost/data-transport","criterion":"1aeed23f4105f2836f50c890885606ed6a074b92","kind":"document","path":"README.md","owner":"host"},
+  {"requirement":"judge-cost/data-transport","criterion":"1aeed23f4105f2836f50c890885606ed6a074b92","kind":"rule","rule":"evidence.failure","repository":"chrono-harness/chrono-harness-instructions","sha256":"92565581a21f091134767ab09a37deeb56336d84f8b98244bed177b0729ec13c"},
+
   {"requirement":"judge-cost/measurement-window","criterion":"a8cba038112723212e89d59079a552863cd2ccf4","kind":"document","path":"README.md","owner":"host"},
   {"requirement":"judge-cost/measurement-window","criterion":"a8cba038112723212e89d59079a552863cd2ccf4","kind":"source","path":"crates/judge-cost/src/report.rs","owner":"judge-cost"},
   {"requirement":"judge-cost/measurement-window","criterion":"a8cba038112723212e89d59079a552863cd2ccf4","kind":"source","path":"crates/judge-cost/src/main.rs","owner":"judge-cost"},

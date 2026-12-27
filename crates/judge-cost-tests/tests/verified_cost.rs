@@ -1,10 +1,15 @@
 //! Independent boundary expectations for the declared-cost Verus policy.
 #![allow(unexpected_cfgs)]
 
+#[cfg(verus_keep_ghost)]
+mod costs;
 #[path = "../../judge-cost/src/verified_cost.rs"]
 mod policy;
 #[path = "../examples/release_observation.rs"]
 mod release_observation;
+
+#[cfg(verus_keep_ghost)]
+use policy::cli;
 
 verus! {
 pub fn release_workflow() -> &'static str {
@@ -123,6 +128,28 @@ mod measurement_tests {
     }
 
     #[test]
+    fn interleaved_retries_preserve_each_first_start_and_last_outcome() {
+        let mut input = retries();
+        input["samples"][1]["fact"] = "other".into();
+        input["samples"][1]["error"] = "busy".into();
+        input["samples"].as_array_mut().unwrap().extend([
+            json!({"source":"3", "workload":"read@one", "start_ms":170, "end_ms":175,
+                   "error":null}),
+            json!({"source":"4", "workload":"read@one", "start_ms":175, "end_ms":180,
+                   "fact":"other", "error":"timeout"}),
+        ]);
+        let report = observe(input);
+        assert_eq!(report["errors"], json!({"timeout":2,"busy":1}));
+        assert_eq!(
+            report["evidence"],
+            json!({
+                "read@one":{"cost_ms":65,"sources":["receipt/1","3"]},
+                "other":{"cost_ms":null,"sources":["receipt/2","4"]}
+            })
+        );
+    }
+
+    #[test]
     fn closed_window_refuses_new_work_and_keeps_actual_overrun() {
         let mut input = retries();
         input["budget_ms"] = 60.into();
@@ -192,6 +219,48 @@ mod measurement_tests {
     }
 
     #[test]
+    fn totals_preserve_missing_values_and_distinguish_max_from_overflow() {
+        let mut input = retries();
+        input["samples"][1]["io_bytes"] = (u64::MAX - 7).into();
+        input["samples"][0]["cpu_ms"] = Value::Null;
+        input["samples"][1]["cpu_ms"] = u64::MAX.into();
+        let report = observe(input.clone());
+        assert_eq!(report["io_bytes"], u64::MAX);
+        assert!(report["cpu_ms"].is_null());
+        input["samples"][1]["io_bytes"] = (u64::MAX - 6).into();
+        assert_eq!(observe(input.clone())["reason"], "overflow");
+        input["samples"][1]["error"] = " ".into();
+        assert_eq!(observe(input.clone())["reason"], "outcome");
+        input["samples"][1]["source"] = "receipt/1".into();
+        assert_eq!(observe(input.clone())["reason"], "source");
+        input["samples"][1]["workload"] = "other".into();
+        assert_eq!(observe(input.clone())["reason"], "workload");
+        input["samples"] = json!([]);
+        input["end_ms"] = 99.into();
+        assert_eq!(observe(input)["reason"], "window");
+    }
+
+    #[test]
+    fn first_invalid_reading_stops_the_window_before_later_faults() {
+        let mut input = retries();
+        let mut third = input["samples"][1].clone();
+        third["source"] = "receipt/1".into();
+        third["start_ms"] = 170.into();
+        third["end_ms"] = 175.into();
+        third["error"] = false.into();
+        input["samples"].as_array_mut().unwrap().push(third);
+        assert_eq!(
+            observe(input.clone()),
+            json!({"status":"unknown","sample_index":2,"source":"receipt/1","reason":"source"})
+        );
+        input["samples"][1]["io_bytes"] = u64::MAX.into();
+        assert_eq!(
+            observe(input),
+            json!({"status":"unknown","sample_index":1,"source":"receipt/2","reason":"overflow"})
+        );
+    }
+
+    #[test]
     fn incompatible_attempts_never_yield_a_partial_total() {
         for (field, value, reason) in [
             ("source", json!("receipt/1"), "source"),
@@ -215,6 +284,21 @@ mod measurement_tests {
 }
 
 verus! {
+
+#[cfg_attr(not(verus_keep_ghost), test)]
+fn dispatch_calls_only_the_selected_handler() {
+    let window = || -> (r:u8) ensures r == 1, { 1 };
+    let report = || -> (r:u8) ensures r == 2, { 2 };
+    let delegate = || -> (r:u8) ensures r == 3, { 3 };
+    let unused = || -> (r:u8) requires false, { 0 };
+    expect(cli::dispatch(Some("window-v1"), 1, window, unused, unused) == 1);
+    expect(cli::dispatch(Some("report-v1"), 1, unused, report, unused) == 2);
+    expect(cli::dispatch(Some("window-v1"), 2, unused, unused, delegate) == 3);
+    expect(cli::dispatch(Some("report-v1"), 2, unused, unused, delegate) == 3);
+    expect(cli::dispatch(Some("--version"), 1, unused, unused, delegate) == 3);
+    expect(cli::dispatch(None, 0, unused, unused, delegate) == 3);
+    expect(cli::dispatch(None, 1, unused, unused, delegate) == 3);
+}
 
 #[cfg_attr(not(verus_keep_ghost), test)]
 fn serial_window_boundaries() {

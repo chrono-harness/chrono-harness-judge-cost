@@ -44,7 +44,7 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         with:
           version: 2026.11.12
           cache: false
@@ -76,7 +76,7 @@ jobs:
           merge-multiple: true
       - name: Install fixed release verifier
         id: host-release
-        uses: chrono-harness/chrono-harness-host-release@1359a65bc9d6a7376e24e8710bc6f7efa1fc3bfc
+        uses: chrono-harness/chrono-harness-host-release@c2ec4a523aaeb6d529648e54ea0a0b7f68b6d9f2
       - name: Publish binaries and their checksums
         working-directory: ${{ runner.temp }}/dist
         env:
@@ -93,7 +93,7 @@ jobs:
       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/dev'))
     permissions:
       contents: write
-    uses: chrono-harness/chrono-harness-copier/.github/workflows/publish-component-action.yml@c411a3e87ce0faed2ff33e193a663df0feeb3da1
+    uses: chrono-harness/chrono-harness-copier/.github/workflows/publish-component-action.yml@26f96e9e6938b8951448926ba9256000463c8ddb
     with:
       binary: chrono-judge-cost
       tag: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}

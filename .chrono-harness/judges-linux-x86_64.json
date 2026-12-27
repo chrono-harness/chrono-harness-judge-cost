@@ -1,12 +1,11 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "status": "active",
   "migration_validator": "registration",
   "judges": [
     {
       "id": "registration",
       "executable": ".chrono-harness/bin/chrono-judge-registration",
-      "sha256": "109adffa813508b7cd611751a23d48a3e4b64385cf94df04a2c8b816bb661cc9",
       "argv": [
         "--protocol",
         "chrono-judge/v1"
@@ -15,13 +14,11 @@
       "after": [],
       "modes": [
         "evaluate"
-      ],
-      "version": "0.1.44"
+      ]
     },
     {
       "id": "filemap",
       "executable": ".chrono-harness/bin/chrono-judge-filemap",
-      "sha256": "fa7b453ef6d829d4f36948bc6ac1c8e1b8ee912b575b62b36760711681da6709",
       "argv": [
         "--protocol",
         "chrono-judge/v1"
@@ -32,13 +29,11 @@
       ],
       "modes": [
         "evaluate"
-      ],
-      "version": "0.1.19"
+      ]
     },
     {
       "id": "projects",
       "executable": ".chrono-harness/bin/chrono-judge-projects",
-      "sha256": "acdc2c6849dd08b9919111ae837753963e0c0179b17739659b2e2bb989ff184f",
       "argv": [
         "--protocol",
         "chrono-judge/v1"
@@ -51,13 +46,11 @@
       ],
       "modes": [
         "evaluate"
-      ],
-      "version": "0.1.26"
+      ]
     },
     {
       "id": "routes",
       "executable": ".chrono-harness/bin/chrono-judge-routes",
-      "sha256": "e107cda828aff9b483bbc68d1bdebb45a8b5fc278f89e7ac621dddc7e0cef5f8",
       "argv": [
         "--protocol",
         "chrono-judge/v1"
@@ -69,13 +62,11 @@
       ],
       "modes": [
         "evaluate"
-      ],
-      "version": "0.1.15"
+      ]
     },
     {
       "id": "cost",
       "executable": ".chrono-harness/bin/chrono-judge-cost",
-      "sha256": "340e7693cd67673e3574f76471a891c0630418bd6faa9b1d0f22301ade504be4",
       "argv": [
         "--protocol",
         "chrono-judge/v1"
@@ -87,13 +78,11 @@
       ],
       "modes": [
         "evaluate"
-      ],
-      "version": "0.1.8"
+      ]
     },
     {
       "id": "mixed",
       "executable": ".chrono-harness/bin/chrono-judge-mixed",
-      "sha256": "024f2a9256f9254da94972457d8004bb0fe140eb5276e1eaf8b3323ab872795f",
       "argv": [
         "--protocol",
         "chrono-judge/v1"
@@ -106,13 +95,11 @@
       ],
       "modes": [
         "evaluate"
-      ],
-      "version": "0.1.11"
+      ]
     },
     {
       "id": "workflow",
       "executable": ".chrono-harness/bin/chrono-judge-workflow",
-      "sha256": "1ee30379cff4a749e481c7289ebd8ed922917f1a97950456ecce73c2e78918dd",
       "argv": [
         "--protocol",
         "chrono-judge/v1"
@@ -128,8 +115,7 @@
       ],
       "modes": [
         "evaluate"
-      ],
-      "version": "0.1.16"
+      ]
     }
   ]
 }

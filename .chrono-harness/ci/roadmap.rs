@@ -39,13 +39,13 @@ pub fn deployed_ci_installer() -> &'static str {
 }
 
 pub fn deployed_tool_installer() -> (source: &'static str) {
-    concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json"))
+    concat!(include_str!("../install-tools.sh"), "\0", include_str!("../installer/request.json"), "\0", include_str!("../setup-maintenance.sh"))
 }
 
 pub fn installer_digest_matches(digest: &String) -> (accepted: bool)
-    ensures accepted == (digest@ == "326783237170072eeb122e3d393961d439c5740136dc512606b4fb056f45cdeb"@),
+    ensures accepted == (digest@ == "e99d897a77cabfd49e82a788ff47d7af7e783d8b7eeb590ccfbd2bda289a19f8"@),
 {
-    *digest == "326783237170072eeb122e3d393961d439c5740136dc512606b4fb056f45cdeb".to_string()
+    *digest == "e99d897a77cabfd49e82a788ff47d7af7e783d8b7eeb590ccfbd2bda289a19f8".to_string()
 }
 
 pub fn deployed_roadmap() -> (&'static str, &'static str) {
@@ -58,9 +58,9 @@ pub fn deployed_roadmap_lock() -> &'static str {
 
 /// The native caller hashes the actual UTF-8 bytes embedded above.
 pub fn roadmap_matches(script: &String, workflow: &String) -> (accepted: bool)
-    ensures accepted == (script@ == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b"@ && workflow@ == "73b62b752e59fe9f0be43afe22d07c11b9c8b95382f3067053c5188ac06d93e0"@),
+    ensures accepted == (script@ == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b"@ && workflow@ == "3bea9f812fe238b44597b496ecc7d14a6438f89279113445b8a53bef8160839a"@),
 {
-    *script == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b".to_string() && *workflow == "73b62b752e59fe9f0be43afe22d07c11b9c8b95382f3067053c5188ac06d93e0".to_string()
+    *script == "42758eb3b762093ec764d7c1b83e5c3d67122eee1379e4d9838839557ac6345b".to_string() && *workflow == "3bea9f812fe238b44597b496ecc7d14a6438f89279113445b8a53bef8160839a".to_string()
 }
 }
 
@@ -122,6 +122,22 @@ mod native {
 
     #[test]
     fn deployed_tool_installer_matches_the_selected_template() {
+        let answers: serde_json::Value =
+            serde_yaml::from_str(include_str!("../template-answers.yml")).unwrap();
+        let request: serde_json::Value =
+            serde_json::from_str(include_str!("../installer/request.json")).unwrap();
+        assert_eq!(answers["tool_install_channels"], "stable");
+        assert_eq!(answers["tool_versions"], serde_json::json!({}));
+        assert_eq!(request["selection"], "receipt");
+        let tools = request["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 21);
+        for tool in tools {
+            assert_eq!(
+                tool["selector"], answers["tool_install_channels"],
+                "unexpected override for {}",
+                tool["command"]
+            );
+        }
         let digest = roadmap_digest(deployed_tool_installer());
         assert!(
             installer_digest_matches(&digest),

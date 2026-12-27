@@ -51,7 +51,11 @@
 
 运行 `chrono-judge-cost --protocol chrono-judge/v1` 时，程序调用已安装的 `chrono-harness judge-pipeline`。runner 核对封存请求、读取宿主限额、记录日志，并调用 `chrono-judge-filemap cost-inputs-v1` 取得两端的已解释登记、完整变更范围和 Git 观察。FILEMAP 使用已安装的 registration 命令。runner 随后调用同一成本程序的 `report-v1` 生成判定与成本报告。
 
-`report-v1` 直接从 stdin 读取一份由生产者准备的 JSON，包含 `base`、`candidate`、`impact` 和 `binding`。它向 stdout 输出状态、findings 和 `outputs.costs`。独立编译成本程序只需要本仓源码和 crates.io 依赖。
+`report-v1` 直接从 stdin 读取一份由生产者准备的 JSON，包含 `base`、`candidate`、`impact` 和 `binding`。它向 stdout 输出状态、findings 和 `outputs.costs`。
+
+`report-v1` 和 `window-v1` 可使用固定版本的 [chrono-bulk 库](https://github.com/chrono-harness/chrono-harness-runner/tree/6987f8bd72036b7e46fa0acec9380b03c667067d/crates/bulk)。调用方用操作名和原始请求字节创建一次 `Exchange`，通过 `configure` 只给当前子进程设置 `CHRONO_BULK_V1`，将 `input` 写入 stdin。成功后用 `finish` 核验 stdout。失败时保留原错误，释放本次交换，不重放。
+
+请求和响应分别选择通道。正文小于 64 MiB 且未超管道预算时直接收发。否则发送端写入私有文件，管道只传 80 字节回执。协商上限最多为 256 MiB，收件时校验文件身份、长度和摘要。传输无效时退出 2。未协商时 stdin 仍可读取最多 64 MiB。
 
 报告在基线和候选的原登记表中分别查找。文件和测试按名称取首次出现的声明，项目和脚本选取该负责方的全部文件。Verus 验证报告使用每个入选成员的实际路径和原登记索引作为排序键。Rust 标准库按元组顺序排序，首先按 UTF-8 路径，再按原索引排列同名成员。证明根按排好的键顺次使用原索引读取模型，保留第一个失败。原生报告测试核对实际排序、首错，以及两端原登记行和成本模型的 JSON Pointer。成本模型名按 RFC 6901 逐字符编码，Verus 验证任意 Unicode 字符的输出和独立解码结果。Rust 标准库负责字符迭代与字符串拼接，serde_json 负责在原登记表中解析指针。
 

@@ -23,6 +23,10 @@
     "cleanup_line": 42
   },
   "consumers": {
+    "physical_test_binary": [
+      "CHRONO_TEST_COST",
+      "chrono-judge-cost"
+    ],
     "required": [
       "report_command_publishes_the_warning_and_exact_supplied_binding",
       "report_retains_endpoint_row_pointers_after_sorting_and_model_escaping"

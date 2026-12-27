@@ -17,6 +17,23 @@ use vstd::std_specs::{
 };
 
 verus! {
+/// Keep an unnegotiated stream on its original path. Only a validated offer
+/// may select the file-aware adapter. Never repeat an operation after failure.
+fn channel<C, I, T, A, B>(offer:Option<C>, input:I, plain:A, negotiated:B) -> (out:T)
+    where A:FnOnce(I)->T, B:FnOnce(C,I)->T,
+    requires match offer { None=>plain.requires((input,)), Some(c)=>negotiated.requires((c,input)) },
+    ensures match offer { None=>plain.ensures((input,),out), Some(c)=>negotiated.ensures((c,input),out) },
+{
+    match offer { None=>plain(input), Some(c)=>negotiated(c,input) }
+}
+
+/// Account for escaped JSON bytes as the encoder produces them.
+fn fits(used:usize, incoming:usize, limit:usize) -> (ok:bool)
+    ensures ok == (used + incoming <= limit),
+{
+    used <= limit && incoming <= limit - used
+}
+
 pub fn direct_window(name: Option<&str>, count: usize) -> (chosen: bool)
     ensures chosen == (count == 1 && (name matches Some(s) && s@ == "window-v1"@)),
 {
@@ -388,17 +405,73 @@ fn read_bytes(input: impl Read) -> Result<Vec<u8>, String> {
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary b768519cd7352d144ca0eeeb52358561a9353a1249575d05ee7d42d4c0f5986b Deserializes the input and emits the canonical serde_json value to an external writer.
-pub fn write_report(input: impl Read, mut output: impl Write) -> Result<(), String> {
-    let bytes = read_bytes(input)?;
-    let query: Input = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    let entries = collect_costs(&query.base, &query.candidate, &query.impact)?;
-    let report =
-        crate::verified_cost::report(crate::document(&entries, &query.impact), query.binding);
-    // Value preserves the published JSON object's canonical key order.
-    let value = serde_json::to_value(report).map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut output, &value).map_err(|e| e.to_string())?;
-    output.flush().map_err(|e| e.to_string())
+struct Reply {
+    bytes: Vec<u8>,
+    limit: usize,
+}
+
+#[cfg(not(verus_keep_ghost))]
+impl std::io::Write for Reply {
+    // verus-boundary 911d68db39551f20de7518a17a276958c6844d3a8d38786566c4f4da838564a1 Pass the encoder's exact fragment to fits before extending the reply buffer.
+    fn write(&mut self, data: &[u8]) -> std::io::Result<usize> {
+        if !fits(self.bytes.len(), data.len(), self.limit) {
+            return Err(std::io::Error::other(
+                "bulk payload exceeds negotiated limit",
+            ));
+        }
+        self.bytes.extend_from_slice(data);
+        Ok(data.len())
+    }
+
+    // verus-boundary 1bb53213bebf1baf2c68405fff67ebd0d399441f626007a01738335890d66458 Forward the buffer flush to the standard library vector writer.
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.bytes.flush()
+    }
+}
+
+#[cfg(not(verus_keep_ghost))]
+// verus-boundary 4586ab8fa6a53411412eda849535ea151642732c410bd000d25480842437ae4d Bind the operation's optional chrono-bulk receiver to the original bounded reader and JSON output stream.
+fn write_query(
+    operation: &str,
+    input: impl Read,
+    output: impl Write,
+    evaluate: impl FnOnce(Vec<u8>) -> Result<serde_json::Value, String>,
+) -> Result<(), String> {
+    use chrono_bulk::{MAX_BYTES, Receiver};
+    let offer = Receiver::from_env(operation, MAX_BYTES, MAX_BYTES)?;
+    let bytes = channel(offer.as_ref(), input, read_bytes, |rx, input| {
+        rx.read(input)
+    })?;
+    let value = evaluate(bytes)?;
+    channel(
+        offer,
+        (output, value),
+        |(mut output, value)| {
+            serde_json::to_writer(&mut output, &value).map_err(|e| e.to_string())?;
+            output.flush().map_err(|e| e.to_string())
+        },
+        |rx, (output, value)| {
+            let mut reply = Reply {
+                bytes: Vec::new(),
+                limit: rx.response_limit() as usize,
+            };
+            serde_json::to_writer(&mut reply, &value).map_err(|e| e.to_string())?;
+            rx.write(output, &reply.bytes)
+        },
+    )
+}
+
+#[cfg(not(verus_keep_ghost))]
+// verus-boundary b4471932c81dc372f3e0f5eaf2d72d47af012fe06e5662a3489fb5f5fdd072c7 Deserialize the admitted report and encode the original canonical serde_json value.
+pub fn write_report(input: impl Read, output: impl Write) -> Result<(), String> {
+    write_query("report-v1", input, output, |bytes| {
+        let query: Input = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let entries = collect_costs(&query.base, &query.candidate, &query.impact)?;
+        let report =
+            crate::verified_cost::report(crate::document(&entries, &query.impact), query.binding);
+        // Value preserves the published JSON object's canonical key order.
+        serde_json::to_value(report).map_err(|e| e.to_string())
+    })
 }
 
 #[cfg(not(verus_keep_ghost))]
@@ -717,10 +790,10 @@ fn summarize(window: Window) -> serde_json::Value {
 }
 
 #[cfg(not(verus_keep_ghost))]
-// verus-boundary b9a98ffec33e193a7081d497a8fd06c700fc2284659fe21887deea9f27b20540 Reads, deserializes and writes the window through serde_json and flushes the external stream.
-pub fn write_window(input: impl Read, mut output: impl Write) -> Result<(), String> {
-    let bytes = read_bytes(input)?;
-    let window = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    serde_json::to_writer(&mut output, &summarize(window)).map_err(|e| e.to_string())?;
-    output.flush().map_err(|e| e.to_string())
+// verus-boundary 76229caa70dd3e2bff7ca14496191f7a555c378e6af28f003ddc352cff632c22 Deserialize the admitted window using serde_json and return the original summary.
+pub fn write_window(input: impl Read, output: impl Write) -> Result<(), String> {
+    write_query("window-v1", input, output, |bytes| {
+        let window = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        Ok(summarize(window))
+    })
 }

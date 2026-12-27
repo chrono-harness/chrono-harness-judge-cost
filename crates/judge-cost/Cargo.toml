@@ -15,6 +15,7 @@ test = false
 bench = false
 
 [dependencies]
+chrono-bulk = { git = "https://github.com/chrono-harness/chrono-harness-runner", rev = "6987f8bd72036b7e46fa0acec9380b03c667067d" }
 verus_builtin_macros = "=0.0.0-2026-12-06-0432"
 vstd = "=0.0.0-2026-12-06-0432"
 serde = { version = "1", features = ["derive"] }

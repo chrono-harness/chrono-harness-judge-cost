@@ -3,6 +3,19 @@
   "repository": "chrono-harness/chrono-harness-judge-cost",
   "requirements": [
     {
+      "id": "judge-cost/data-transport",
+      "title": "数据命令的可核验传输",
+      "behavior": "调用方为 report-v1 和 window-v1 协商批量传输后，接收完整请求，按原有语义发布一次响应。",
+      "acceptance": [
+        "正文达到 64 MiB 或超过更低的管道预算时使用可核验私有文件。请求与响应分别选通道。超出协商上限或 256 MiB 时拒绝。",
+        "未协商时保留原 64 MiB stdin 上限。文件不符或发布失败时退出 2。"
+      ],
+      "requires": [],
+      "evidence": [
+        "https://github.com/chrono-harness/chrono-harness-judge-cost/issues/217"
+      ]
+    },
+    {
       "id": "judge-cost/measurement-window",
       "title": "按同一工作量和串行窗口比较实际成本",
       "behavior": "window-v1 按原始毫秒预算和来源明确的实际尝试报告窗口时延、剩余额度、错误次数与资源。声明成本不作为测量输入。",

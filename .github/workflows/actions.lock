@@ -27,7 +27,7 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'chrono-harness/chrono-harness-host-release@c2ec4a523aaeb6d529648e54ea0a0b7f68b6d9f2'
         - 'chrono-harness/chrono-harness-host-release@component-actions/stable'
-        - 'jdx/mise-action@v5.6.2'
+        - 'jdx/mise-action@v5.7.0'
 dependencies:
     'actions/checkout@v7.0.1':
         ref: 'v7.0.1'
@@ -136,8 +136,8 @@ dependencies:
         repo_id: 1467653678
         uses:
             - 'carlosperate/download-file-action@7021d227a45dcf2f828612344b03f6f09a4f7cad'
-    'jdx/mise-action@v5.6.2':
-        ref: 'v5.6.2'
-        commit: 'sha1-409a78585f16b1cb5a75497118d8054c35839b01'
+    'jdx/mise-action@v5.7.0':
+        ref: 'v5.7.0'
+        commit: 'sha1-c722c743dbd892aaee8cd40b27c07c71f159aa28'
         owner_id: 216188
         repo_id: 738284564
